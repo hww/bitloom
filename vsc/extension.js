@@ -143,10 +143,91 @@ function alerts(html) {
   }).replace(/<p[^>]*><\/p>/g, "");
 }
 
+// ---- синхронная прокрутка ----
+// Исходник и собранный документ различаются (таблицы, include), поэтому опираемся
+// на строки, которые есть в обоих ровно по одному разу, а между ними интерполируем.
+function lineMap(source, built) {
+  const a = source.split(/\r?\n/), b = built.split(/\r?\n/);
+  const index = (lines) => {
+    const seen = new Map();
+    lines.forEach((l, i) => seen.set(l.trim(), seen.has(l.trim()) ? -1 : i));
+    return seen;
+  };
+  const ia = index(a), ib = index(b);
+  const pairs = [[0, 0]];
+  a.forEach((l, i) => {
+    const key = l.trim(), j = ib.get(key);
+    if (key.length > 3 && ia.get(key) === i && j > pairs[pairs.length - 1][1] && i > 0) pairs.push([i, j]);
+  });
+  pairs.push([a.length, b.length]);
+  return pairs;
+}
+
+function translate(pairs, x, from) {
+  const to = 1 - from;
+  let k = 1;
+  while (k < pairs.length - 1 && pairs[k][from] < x) k++;
+  const p = pairs[k - 1], q = pairs[k];
+  const part = q[from] === p[from] ? 0 : Math.min(1, Math.max(0, (x - p[from]) / (q[from] - p[from])));
+  return p[to] + part * (q[to] - p[to]);
+}
+
+// открытое окно Preview следует за активным .md
+async function follow(editor) {
+  if (!previewPanel || !editor || editor.document.languageId !== "markdown") return;
+  const uri = editor.document.uri;
+  const loc = locate(uri);
+  if (!loc || uri.toString() === shown?.source.toString()) return;
+  const target = path.join(loc.out, loc.rel);
+  if (!fs.existsSync(target)) await build(loc, uri);
+  // пока собирали, могли переключиться дальше; документ без результата не трогает окно
+  if (vscode.window.activeTextEditor !== editor || !fs.existsSync(target)) return;
+  shown = { loc, source: uri, target };
+  await render();
+}
+
+const sourceEditor = () => shown && vscode.window.visibleTextEditors
+  .find((e) => e.document.uri.toString() === shown.source.toString());
+
+// выполняется внутри webview
+const SCROLL_SCRIPT = `
+const api = acquireVsCodeApi();
+let mute = 0, current = Number(document.body.dataset.line);
+function points() {
+  const list = [[0, 0]];
+  for (const el of document.querySelectorAll("[data-bx-line]")) {
+    const line = Number(el.dataset.bxLine), y = el.getBoundingClientRect().top + scrollY;
+    if (line > list[list.length - 1][0] && y >= list[list.length - 1][1]) list.push([line, y]);
+  }
+  list.push([Math.max(Number(document.body.dataset.lines), list[list.length - 1][0] + 1), document.body.scrollHeight]);
+  return list;
+}
+function interpolate(list, x, from) {
+  let k = 1;
+  while (k < list.length - 1 && list[k][from] < x) k++;
+  const p = list[k - 1], q = list[k], to = 1 - from;
+  return p[to] + (q[from] === p[from] ? 0 : (x - p[from]) / (q[from] - p[from])) * (q[to] - p[to]);
+}
+function show(line) {
+  if (line < 0) return;
+  current = line;
+  mute = Date.now() + 200;
+  scrollTo(0, interpolate(points(), line, 0));
+}
+addEventListener("message", (e) => show(e.data.line));
+addEventListener("load", () => show(current));
+addEventListener("scroll", () => {
+  if (Date.now() < mute) return;
+  current = interpolate(points(), scrollY, 1);
+  api.postMessage({ line: current });
+});
+`;
+
 // Показывает СОБРАННЫЙ документ из out/: там уже есть нумерация, ссылки и include
 async function render() {
   if (!shown) return;
-  const { loc, target } = shown;
+  const current = shown;
+  const { loc, target } = current;
   if (!fs.existsSync(target))
     return vscode.window.showWarningMessage("Buildex: nothing to preview, see Problems and Output → Buildex");
 
@@ -155,12 +236,27 @@ async function render() {
       "buildexPreview",
       "Buildex Preview",
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-      { enableScripts: false, localResourceRoots: [vscode.Uri.file(loc.root)] }
+      { enableScripts: true, localResourceRoots: [vscode.Uri.file(loc.root)] }
     );
     previewPanel.onDidDispose(() => { previewPanel = null; });
+    previewPanel.webview.onDidReceiveMessage(({ line }) => {
+      const editor = sourceEditor();
+      if (!editor || !shown.map) return;
+      const row = Math.max(0, Math.min(editor.document.lineCount - 1, Math.round(translate(shown.map, line, 1))));
+      shown.muteUntil = Date.now() + 200;   // чтобы прокрутка не вернулась эхом обратно
+      editor.revealRange(new vscode.Range(row, 0, row, 0), vscode.TextEditorRevealType.AtTop);
+    });
   }
   const { webview } = previewPanel;
-  const rendered = await vscode.commands.executeCommand("markdown.api.render", fs.readFileSync(target, "utf8"));
+  const text = fs.readFileSync(target, "utf8");
+  const rendered = await vscode.commands.executeCommand("markdown.api.render", text);
+  if (shown !== current || !previewPanel) return;   // пока рендерили, окно переключили или закрыли
+  const editor = sourceEditor();
+  // для предпросмотра сущности из YAML синхронизировать нечего
+  shown.map = editor && editor.document.languageId === "markdown" ? lineMap(editor.document.getText(), text) : null;
+  const top = shown.map && editor.visibleRanges[0];
+  const line = top ? translate(shown.map, top.start.line, 0) : -1;
+  const nonce = require("crypto").randomBytes(16).toString("hex");
 
   // относительные пути картинок -> адреса webview; ?v= сбрасывает кэш после пересборки
   const body = alerts(rendered).replace(/(<img\b[^>]*?\ssrc=")([^"]+)(")/g, (all, head, src, tail) => {
@@ -176,11 +272,12 @@ async function render() {
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src 'unsafe-inline';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>${css}</style>
 </head>
-<body class="bx-${theme()}">
+<body class="bx-${theme()}" data-line="${line}" data-lines="${text.split("\n").length}">
 <div class="markdown-body">${body}</div>
+<script nonce="${nonce}">${SCROLL_SCRIPT}</script>
 </body>
 </html>`;
 }
@@ -260,6 +357,15 @@ function activate(context) {
     vscode.commands.registerCommand("buildex.previewLight", () => setTheme("light")),
     vscode.commands.registerCommand("buildex.previewDark", () => setTheme("dark")),
 
+    vscode.window.onDidChangeActiveTextEditor(follow),
+
+    vscode.window.onDidChangeTextEditorVisibleRanges(({ textEditor, visibleRanges }) => {
+      if (!previewPanel || !shown?.map || !visibleRanges.length) return;
+      if (textEditor.document.uri.toString() !== shown.source.toString()) return;
+      if (Date.now() < (shown.muteUntil || 0)) return;
+      previewPanel.webview.postMessage({ line: translate(shown.map, visibleRanges[0].start.line, 0) });
+    }),
+
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("buildex.preview.theme") && previewPanel) return render();
     }),
@@ -282,6 +388,10 @@ function activate(context) {
 
   return {
     extendMarkdownIt(md) {
+      // номер строки на каждом блоке — по нему webview выставляет прокрутку
+      md.core.ruler.push("buildex_lines", (state) => {
+        for (const t of state.tokens) if (t.map && t.nesting !== -1) t.attrSet("data-bx-line", String(t.map[0]));
+      });
       const defaultRender =
         md.renderer.rules.text ||
         ((tokens, idx, options, env, self) =>
