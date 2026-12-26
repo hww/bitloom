@@ -2044,7 +2044,13 @@ def emit_pages(P, emit):
         gctx.where = f"gen/{nm}.md"
         title = s_.get("title", nm)
         body = s_["_table_md"] if "_table_md" in s_ else f"![{title}]({nm}.svg)\n"
-        emit(f"{nm}.md", expand(f"**{title}**\n\n{body}", gctx))
+        page = expand(f"**{title}**\n\n{body}", gctx)
+        # {{ref:NAME.X}} ведёт на NAME.md#X: там, где таблица не дала якорей (timing, fsm), добавляем их
+        names = (KINDS[s_["kind"]].get("anchors") or (lambda _: ()))(s_)
+        lost = sorted({anchor_id(n) for n in names} - set(re.findall(r'<a id="([^"]+)"', page)))
+        if lost:
+            page += "\n" + "".join(f'<a id="{i}"></a>' for i in lost) + "\n"
+        emit(f"{nm}.md", page)
     idx = "# Specification index\n\n"
     for kd in KINDS:
         group = [(nm, s_) for nm, s_ in sorted(P.REG.items()) if s_["kind"] == kd]

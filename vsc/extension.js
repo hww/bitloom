@@ -118,6 +118,7 @@ async function preview() {
   const target = document.languageId === "markdown"
     ? path.join(loc.out, loc.rel)
     : path.join(loc.gen, `${name || "index"}.md`);
+  back = [];
   shown = { loc, source: document.uri, target };
   await render();
 }
@@ -172,6 +173,176 @@ function translate(pairs, x, from) {
   return p[to] + part * (q[to] - p[to]);
 }
 
+// ---- переходы по ссылкам внутри Preview ----
+let back = [];
+const compiled = (s) => s.target === path.join(s.loc.out, s.loc.rel);
+const inside = (dir, file) => !path.relative(dir, file).startsWith("..");
+
+async function openLink(href) {
+  if (!shown) return;
+  if (/^(https?|mailto):/i.test(href)) return vscode.env.openExternal(vscode.Uri.parse(href));
+  if (href === "bx:back") {
+    const prev = back.pop();
+    if (prev) await goTo(prev);
+    return;
+  }
+  if (href === "bx:def") {
+    const found = findDefinition(shown.source, path.basename(shown.target, ".md"), shown.at);
+    if (found) await vscode.window.showTextDocument(vscode.Uri.file(found.file),
+      { viewColumn: vscode.ViewColumn.One, selection: new vscode.Range(found.line, 0, found.line, 0) });
+    return;
+  }
+  if (/^[a-z][\w+.-]+:/i.test(href)) return;          // прочие схемы (command: и т.п.) не выполняем
+
+  const [link, hash] = href.split("#");
+  const file = path.resolve(path.dirname(shown.target), decodeURIComponent(link.split("?")[0]));
+  const { root } = shown.loc;
+  if (!inside(root, file)) return;
+  if (!fs.existsSync(file)) return vscode.window.showWarningMessage(`Buildex: broken link ${href}`);
+  if (!file.endsWith(".md")) return vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+
+  const anchor = hash && decodeURIComponent(hash);
+  const cfg = config(shown.source);
+  const source = path.join(root, cfg.get("srcDir"), path.relative(path.join(root, cfg.get("outDir")), file));
+  const loc = !inside(path.join(shown.loc.out, "gen"), file) && path.basename(path.dirname(file)) !== "gen"
+    && fs.existsSync(source) && locate(vscode.Uri.file(source));
+  back.push(shown);
+  await goTo(loc ? { loc, source: vscode.Uri.file(source), target: file, anchor }
+                 : { ...shown, target: file, anchor, at: anchor });
+}
+
+// показать страницу; для собранного документа открыть рядом и его исходник
+async function goTo(page) {
+  shown = page;
+  if (compiled(page)) {
+    const column = vscode.window.visibleTextEditors[0]?.viewColumn || vscode.ViewColumn.One;
+    await vscode.window.showTextDocument(page.source, { viewColumn: column, preserveFocus: false });
+  }
+  await render();
+}
+
+// ---- имена сущностей: автодополнение и переход к определению ----
+function yamlFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
+    const p = path.join(dir, d.name);
+    if (d.isDirectory()) return ["gen", "images"].includes(d.name) ? [] : yamlFiles(p);
+    return /\.ya?ml$/.test(d.name) && d.name !== "buildex.yaml" ? [p] : [];
+  });
+}
+
+const textOf = (file) => vscode.workspace.textDocuments.find((d) => d.uri.fsPath === file)?.getText()
+  ?? fs.readFileSync(file, "utf8");
+
+function entities(uri) {
+  const loc = locate(uri);
+  if (!loc) return [];
+  const files = new Set(yamlFiles(loc.src));
+  // спецификации вне проекта, объявленные через {{require:}}
+  const self = uri.fsPath;
+  for (const m of textOf(self).matchAll(/\{\{\s*require\s*:\s*([^{}]+?\.ya?ml)\s*\}\}/g)) {
+    const file = [path.dirname(self), loc.src, path.join(loc.src, "spec")]
+      .map((d) => path.resolve(d, m[1])).find((f) => fs.existsSync(f));
+    if (file) files.add(file);
+  }
+  const list = [];
+  for (const file of files) {
+    const lines = textOf(file).split(/\r?\n/);
+    let start = 0;
+    for (let i = 0; i <= lines.length; i++) {
+      if (i < lines.length && !lines[i].startsWith("---")) continue;
+      const block = lines.slice(start, i);
+      const get = (key) => block.map((l) => l.match(new RegExp(`^${key}:\\s*["']?([^"'#]+)`))).find(Boolean)?.[1].trim();
+      const name = get("name");
+      if (name) list.push({ name, kind: get("kind"), title: get("title"), file, lines,
+        line: start + block.findIndex((l) => l.startsWith("name:")), start, end: i });
+      start = i + 1;
+    }
+  }
+  return list;
+}
+
+// id якорей из собранной таблицы: поля, коды, регистры, константы
+function anchors(loc, name) {
+  const table = path.join(loc.gen, `${name}.md`);
+  if (!fs.existsSync(table)) return [];
+  return [...fs.readFileSync(table, "utf8").matchAll(/\x3ca id="([^"]+)"/g)].map((m) => m[1]);
+}
+
+function findDefinition(uri, name, field) {
+  const all = entities(uri);
+  let e = all.find((x) => x.name === name);
+  if (!e) {                                     // имя константы внутри сущности const
+    field = name;
+    const loc = locate(uri);
+    e = all.find((x) => x.kind === "const" && anchors(loc, x.name).includes(name));
+  }
+  if (!e) return;
+  let line = e.line;
+  if (field) {
+    const word = field.replace(/[^\w-]/g, ".");
+    for (const re of [`name:\\s*["']?${word}(?![\\w-])`, `^\\s*["']?${word}["']?\\s*:`, `(?<![\\w-])${word}(?![\\w-])`]) {
+      const i = e.lines.findIndex((l, n) => n >= e.start && n < e.end && n !== e.line && new RegExp(re).test(l));
+      if (i >= 0) { line = i; break; }
+    }
+  }
+  return { file: e.file, line };
+}
+
+const USES = [
+  /\{\{\s*(?:figure|table|auto|ref|const)\s*:\s*([\w-]+)(?:\.([\w-]+))?[^{}]*\}\}/g,
+  /gen\/([\w-]+?)(?:-table)?\.(?:svg|md)(?:#([\w-]+))?/g,
+  /\b(?:enum|ref|extends|pins):\s*["']?([\w-]+)/g,
+];
+
+function definition(document, position) {
+  const line = document.lineAt(position.line).text;
+  for (const pattern of USES) {
+    for (const m of line.matchAll(pattern)) {
+      if (position.character < m.index || position.character > m.index + m[0].length) continue;
+      const found = findDefinition(document.uri, m[1], m[2]);
+      if (found) return new vscode.Location(vscode.Uri.file(found.file), new vscode.Position(found.line, 0));
+    }
+  }
+}
+
+const DIRECTIVES = ["figure", "table", "auto", "ref", "const", "include", "require"];
+const NO_DIAGRAM = ["enum", "const"], NO_TABLE = ["timing"];
+const YAML_KEYS = { enum: "enum", ref: "bitfield", extends: "bitfield", pins: "pins" };
+
+function complete(document, position) {
+  const loc = locate(document.uri);
+  if (!loc) return;
+  const before = document.lineAt(position.line).text.slice(0, position.character);
+  const items = (typed, values) => values.map(([label, detail]) => {
+    const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Reference);
+    item.detail = detail;
+    item.range = new vscode.Range(position.line, position.character - typed.length, position.line, position.character);
+    return item;
+  });
+  const names = (filter) => entities(document.uri).filter(filter)
+    .map((e) => [e.name, [e.kind, e.title].filter(Boolean).join(" · ")]);
+  let m;
+  if (document.languageId === "yaml") {
+    m = before.match(/\b(enum|ref|extends|pins):\s*["']?([\w-]*)$/);
+    return m && items(m[2], names((e) => e.kind === YAML_KEYS[m[1]]));
+  }
+  if ((m = before.match(/\{\{\s*ref\s*:\s*([\w-]+)\.([\w-]*)$/)))
+    return items(m[2], anchors(loc, m[1]).map((a) => [a, m[1]]));
+  if ((m = before.match(/\{\{\s*const\s*:\s*([\w-]*)$/)))
+    return items(m[1], entities(document.uri).filter((e) => e.kind === "const")
+      .flatMap((e) => anchors(loc, e.name).map((a) => [a, e.name])));
+  if ((m = before.match(/\{\{\s*(figure|table|auto|ref)\s*:\s*([\w-]*)$/))) {
+    const skip = { figure: NO_DIAGRAM, table: NO_TABLE }[m[1]] || [];
+    return items(m[2], names((e) => !skip.includes(e.kind)));
+  }
+  if ((m = before.match(/(!?)\[[^\]]*\]\((?:\.\/)?gen\/([\w-]*)$/))) {
+    const ext = m[1] ? ".svg" : ".md";
+    return items(m[2], names((e) => !m[1] || !NO_DIAGRAM.includes(e.kind)).map(([n, d]) => [n + ext, d]));
+  }
+  if ((m = before.match(/(?<!\\)\{\{([a-z]*)$/))) return items(m[1], DIRECTIVES.map((d) => [d + ":", "buildex"]));
+}
+
 // открытое окно Preview следует за активным .md
 async function follow(editor) {
   if (!previewPanel || !editor || editor.document.languageId !== "markdown") return;
@@ -182,6 +353,7 @@ async function follow(editor) {
   if (!fs.existsSync(target)) await build(loc, uri);
   // пока собирали, могли переключиться дальше; документ без результата не трогает окно
   if (vscode.window.activeTextEditor !== editor || !fs.existsSync(target)) return;
+  back = [];
   shown = { loc, source: uri, target };
   await render();
 }
@@ -215,7 +387,25 @@ function show(line) {
   scrollTo(0, interpolate(points(), line, 0));
 }
 addEventListener("message", (e) => show(e.data.line));
-addEventListener("load", () => show(current));
+function jump(id) {
+  const el = document.getElementById(id) || document.getElementsByName(id)[0];
+  if (!el) return false;
+  mute = Date.now() + 200;
+  el.scrollIntoView();
+  return true;
+}
+addEventListener("load", () => {
+  if (!jump(document.body.dataset.anchor)) show(current);
+});
+document.addEventListener("click", (e) => {
+  const link = e.target.closest("a[href]");
+  if (!link) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const href = link.getAttribute("href");
+  if (href.startsWith("#")) jump(decodeURIComponent(href.slice(1)));
+  else api.postMessage({ open: href });
+}, true);
 addEventListener("scroll", () => {
   if (Date.now() < mute) return;
   current = interpolate(points(), scrollY, 1);
@@ -239,7 +429,8 @@ async function render() {
       { enableScripts: true, localResourceRoots: [vscode.Uri.file(loc.root)] }
     );
     previewPanel.onDidDispose(() => { previewPanel = null; });
-    previewPanel.webview.onDidReceiveMessage(({ line }) => {
+    previewPanel.webview.onDidReceiveMessage(({ line, open }) => {
+      if (open) return openLink(open);
       const editor = sourceEditor();
       if (!editor || !shown.map) return;
       const row = Math.max(0, Math.min(editor.document.lineCount - 1, Math.round(translate(shown.map, line, 1))));
@@ -253,7 +444,7 @@ async function render() {
   if (shown !== current || !previewPanel) return;   // пока рендерили, окно переключили или закрыли
   const editor = sourceEditor();
   // для предпросмотра сущности из YAML синхронизировать нечего
-  shown.map = editor && editor.document.languageId === "markdown" ? lineMap(editor.document.getText(), text) : null;
+  shown.map = editor && editor.document.languageId === "markdown" && compiled(shown) ? lineMap(editor.document.getText(), text) : null;
   const top = shown.map && editor.visibleRanges[0];
   const line = top ? translate(shown.map, top.start.line, 0) : -1;
   const nonce = require("crypto").randomBytes(16).toString("hex");
@@ -265,6 +456,11 @@ async function render() {
     if (!fs.existsSync(file)) return all;
     return `${head}${webview.asWebviewUri(vscode.Uri.file(file))}?v=${fs.statSync(file).mtimeMs}${tail}`;
   });
+  const anchor = current.anchor || "";
+  current.anchor = undefined;                   // прыгаем к якорю один раз
+  const inGen = path.basename(path.dirname(target)) === "gen";
+  const nav = [back.length ? '\x3ca href="bx:back">← Назад\x3c/a>' : "",
+    inGen ? '\x3ca href="bx:def">Открыть в YAML\x3c/a>' : ""].filter(Boolean).join(" · ");
   const css = fs.readFileSync(path.join(__dirname, "preview.css"), "utf8");
 
   previewPanel.title = `Preview: ${path.basename(target)}`;
@@ -275,8 +471,8 @@ async function render() {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>${css}</style>
 </head>
-<body class="bx-${theme()}" data-line="${line}" data-lines="${text.split("\n").length}">
-<div class="markdown-body">${body}</div>
+<body class="bx-${theme()}" data-line="${line}" data-lines="${text.split("\n").length}" data-anchor="${anchor.replace(/[&"<>]/g, "")}">
+<div class="markdown-body">${nav ? `<p>${nav}</p>` : ""}${body}</div>
 <script nonce="${nonce}">${SCROLL_SCRIPT}</script>
 </body>
 </html>`;
@@ -358,6 +554,10 @@ function activate(context) {
     vscode.commands.registerCommand("buildex.previewDark", () => setTheme("dark")),
 
     vscode.window.onDidChangeActiveTextEditor(follow),
+    vscode.languages.registerDefinitionProvider(
+      [{ language: "markdown" }, { language: "yaml" }], { provideDefinition: definition }),
+    vscode.languages.registerCompletionItemProvider(
+      [{ language: "markdown" }, { language: "yaml" }], { provideCompletionItems: complete }, ":", ".", "{", "/"),
 
     vscode.window.onDidChangeTextEditorVisibleRanges(({ textEditor, visibleRanges }) => {
       if (!previewPanel || !shown?.map || !visibleRanges.length) return;
