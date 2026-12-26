@@ -249,7 +249,7 @@ function embedded(text) {
     if (!fence && m) {
       fence = m[2];
       indent = m[1].length;
-      ours = /^ya?ml\s+bitloom$/.test(m[3]);
+      ours = /^ya?ml\s+(bitloom|bitloom)$/.test(m[3]);
       return ours ? "---" : "";
     }
     if (fence && m && !m[3] && m[2][0] === fence[0] && m[2].length >= fence.length) {
@@ -494,6 +494,11 @@ async function render() {
   const inGen = path.basename(path.dirname(target)) === "gen";
   const nav = [back.length ? '\x3ca href="bx:back">← Назад\x3c/a>' : "",
     inGen ? '\x3ca href="bx:def">Открыть в YAML\x3c/a>' : ""].filter(Boolean).join(" · ");
+  // сборка не прошла: в out/ лежит прошлая версия, об этом надо сказать
+  const stale = compiled(current) && fs.existsSync(current.source.fsPath)
+    && fs.statSync(current.source.fsPath).mtimeMs > fs.statSync(target).mtimeMs;
+  const warning = stale
+    ? '\x3cblockquote class="markdown-alert markdown-alert-caution">Показана прошлая сборка: исходник новее. Ошибки смотрите на панели Problems.\x3c/blockquote>' : "";
   const css = fs.readFileSync(path.join(__dirname, "preview.css"), "utf8");
 
   previewPanel.title = `Preview: ${path.basename(target)}`;
@@ -505,7 +510,7 @@ async function render() {
 <style>${css}</style>
 </head>
 <body class="bx-${theme()}" data-line="${line}" data-lines="${text.split("\n").length}" data-anchor="${anchor.replace(/[&"<>]/g, "")}">
-<div class="markdown-body">${nav ? `<p>${nav}</p>` : ""}${body}</div>
+<div class="markdown-body">${warning}${nav ? `<p>${nav}</p>` : ""}${body}</div>
 <script nonce="${nonce}">${SCROLL_SCRIPT}</script>
 </body>
 </html>`;

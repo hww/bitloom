@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-bitloom.py — генератор документации по архитектуре (стиль даташитов 90-х).
+biloom.py — генератор документации по архитектуре (стиль даташитов 90-х).
 
 Идея: в YAML описывается только СУТЬ (регистры, биты, коды, автоматы, карты памяти,
 временные диаграммы). Картинки и таблицы выводятся из сути сами.
@@ -8,7 +8,7 @@ bitloom.py — генератор документации по архитект
 Раскладка проекта:
     src/<project>/spec/*.yaml     спецификации (много документов через '---')
     src/<project>/docs/**/*.md    текст документации с директивами {{...}}
-    src/<project>/bitloom.yaml    (необязательно) lang: en | ru
+    src/<project>/biloom.yaml    (необязательно) lang: en | ru
     out/<project>/docs/...        результат (+ gen/ с картинками и таблицами)
 
 Директивы в Markdown:
@@ -18,21 +18,21 @@ bitloom.py — генератор документации по архитект
     {{ref:NAME}}       ссылка на сущность;  {{ref:NAME.FIELD}} — на поле/код/регистр
     {{const:NAME}}     значение константы
     {{include:path}}   вставка другого .md
-    ```yaml bitloom    спецификация прямо в .md (в результат не попадает; видна этому файлу,
+    ```yaml biloom    спецификация прямо в .md (в результат не попадает; видна этому файлу,
                        а также тем, кто делает его include или require)
     {{require:path}}   зависимость: спецификация (.yaml) или плагин (.py); в результат не попадает
 
 Команды:
-    bitloom.py [build] [project ...] [--deploy] [--watch]
-    bitloom.py file <doc.md|spec.yaml> -o <out.md> [-I DIR]... [--gen DIR] [--require FILE]... [--lang en|ru] [--deps out.d]
+    biloom.py [build] [project ...] [--deploy] [--watch]
+    biloom.py file <doc.md|spec.yaml> -o <out.md> [-I DIR]... [--gen DIR] [--require FILE]... [--lang en|ru] [--deps out.d]
                                      сборка одного файла без требований к раскладке папок.
                                      Зависимости объявляются в самом файле:
                                        .md:    {{require:../hw/regs.yaml}}
                                        .yaml:  # {{require:common.yaml}}
                                      require и include ищутся рядом с объявляющим файлом, затем в -I.
-    bitloom.py kinds                 список сущностей
-    bitloom.py explain <kind>        схема и пример
-    bitloom.py new <kind> <name>     заготовка YAML (в stdout)
+    biloom.py kinds                 список сущностей
+    biloom.py explain <kind>        схема и пример
+    biloom.py new <kind> <name>     заготовка YAML (в stdout)
 """
 import argparse
 import copy
@@ -1628,7 +1628,7 @@ def register_directive(name, fn):
 
 
 def make_api():
-    """Всё, что доступно плагину (плагин не импортирует bitloom, а получает это в register(api))."""
+    """Всё, что доступно плагину (плагин не импортирует biloom, а получает это в register(api))."""
     return NS(version=API_VERSION, register_kind=register_kind, register_directive=register_directive,
               Svg=Svg, svg_doc=svg_doc, tw=tw, n=n, esc=esc, md_table=md_table, md_cell=md_cell, notes_md=notes_md,
               check_keys=check_keys, as_int=as_int, as_list=as_list, anchor_id=anchor_id, W_=W_, BASE_KEYS=BASE_KEYS,
@@ -1652,7 +1652,7 @@ def load_plugin(f, label=""):
     k0, d0 = set(KINDS), set(DIRECTIVES)
     _CURRENT_PLUGIN[0] = f.resolve()
     try:
-        spec = importlib.util.spec_from_file_location(f"bitloom_plugin_{f.stem}", f)
+        spec = importlib.util.spec_from_file_location(f"biloom_plugin_{f.stem}", f)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         if not hasattr(mod, "register"):
@@ -1755,12 +1755,12 @@ class Project:
         self.lang = "en"
         self.gendir = "gen"     # путь к gen/ относительно выходного документа
         if cfg is None:
-            cfg = pdir / "bitloom.yaml"
+            cfg = pdir / "biloom.yaml"
         if cfg and cfg.exists():
             try:
                 self.lang = (yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}).get("lang", "en")
             except yaml.YAMLError as e:
-                self.diag.err("bitloom.yaml", str(e))
+                self.diag.err("biloom.yaml", str(e))
         if self.lang not in CAPTIONS:
             self.lang = "en"
 
@@ -1777,7 +1777,7 @@ FENCE = re.compile(r"^([ \t]*)(`{3,}|~{3,})[ \t]*(.*?)[ \t]*$")
 
 
 def split_embedded(text):
-    """Блоки ```yaml bitloom в Markdown -> (текст без них, их YAML).
+    """Блоки ```yaml biloom в Markdown -> (текст без них, их YAML).
 
     В YAML остаются номера строк документа (всё постороннее заменено пустыми строками),
     поэтому ошибки указывают прямо в .md. Блоки внутри других блоков кода — это примеры.
@@ -1789,7 +1789,7 @@ def split_embedded(text):
         m = FENCE.match(line)
         if fence is None and m:
             fence, indent = m.group(2), len(m.group(1))
-            ours = m.group(3).split() in (["yaml", "bitloom"], ["yml", "bitloom"])
+            ours = m.group(3).split() in (["yaml", "biloom"], ["yml", "biloom"], ["yaml", "bitloom"], ["yml", "bitloom"])
             if ours:
                 spec[i] = "---"
                 continue
@@ -2101,7 +2101,7 @@ def emit_pages(P, emit):
 
 def build_project(pdir):
     P = Project(pdir)
-    print(f"\n=== {P.name} ===  (bitloom {VERSION}, {Path(__file__).resolve()})")
+    print(f"\n=== {P.name} ===  (biloom {VERSION}, {Path(__file__).resolve()})")
     spec_dir, docs_dir = pdir / "spec", pdir / "docs"
     out_docs = OUT / P.name / "docs"
     gen_src = docs_dir / "gen"          # сгенерированное лежит рядом с исходником
@@ -2499,7 +2499,7 @@ def cmd_new(kind, name):
 
 # =============================================================================
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="bitloom.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="biloom.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
     b = sub.add_parser("build", help="собрать проекты")
     b.add_argument("projects", nargs="*")

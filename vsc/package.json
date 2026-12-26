@@ -2,7 +2,7 @@
   "name": "bitloom",
   "displayName": "Bitloom",
   "description": "Preview, hover and diagnostics for bitloom documentation",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "publisher": "local",
   "engines": {
     "vscode": "^1.80.0"

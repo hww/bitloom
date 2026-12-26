@@ -20,6 +20,8 @@ out/<project>/                result: built .md, gen/, images/
 
 A demo project showing most features is in `src/demo/`.
 
+![VSCode with BitLoom](./images/vscode-bitloom.png)
+
 ## 2. Usage
 
 ### Building with make
