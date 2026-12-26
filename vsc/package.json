@@ -1,0 +1,45 @@
+{
+  "name": "buildex",
+  "displayName": "Buildex",
+  "description": "Preview, hover and diagnostics for buildex documentation",
+  "version": "0.2.1",
+  "publisher": "local",
+  "engines": { "vscode": "^1.80.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:markdown", "onLanguage:yaml", "workspaceContains:Makefile"],
+  "extensionKind": ["workspace"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "contributes": {
+    "markdown.markdownItPlugins": true,
+    "commands": [
+      { "command": "buildex.preview", "title": "Buildex: Preview", "icon": "$(open-preview)" },
+      { "command": "buildex.previewLight", "title": "Buildex: Preview (Light)", "icon": "$(preview)" },
+      { "command": "buildex.previewDark", "title": "Buildex: Preview (Dark)", "icon": "$(preview)" }
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "buildex.preview", "group": "navigation",
+          "when": "resourceLangId == markdown || resourceLangId == yaml" },
+        { "command": "buildex.previewLight", "group": "navigation",
+          "when": "resourceLangId == markdown || resourceLangId == yaml" },
+        { "command": "buildex.previewDark", "group": "navigation",
+          "when": "resourceLangId == markdown || resourceLangId == yaml" }
+      ]
+    },
+    "configuration": {
+      "title": "Buildex",
+      "properties": {
+        "buildex.srcDir": { "type": "string", "default": "src", "description": "Projects folder, relative to the workspace" },
+        "buildex.outDir": { "type": "string", "default": "out", "description": "Output folder, relative to the workspace (as in Makefile)" },
+        "buildex.make": { "type": "string", "default": "make", "scope": "machine", "description": "make executable" },
+        "buildex.buildOnSave": { "type": "boolean", "default": true },
+        "buildex.preview.theme": {
+          "type": "string",
+          "enum": ["auto", "light", "dark"],
+          "default": "auto",
+          "description": "Тема окна Preview"
+        }
+      }
+    }
+  }
+}
