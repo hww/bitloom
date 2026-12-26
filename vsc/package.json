@@ -1,45 +1,147 @@
 {
-  "name": "buildex",
-  "displayName": "Buildex",
-  "description": "Preview, hover and diagnostics for buildex documentation",
-  "version": "0.3.0",
+  "name": "bitloom",
+  "displayName": "Bitloom",
+  "description": "Preview, hover and diagnostics for bitloom documentation",
+  "version": "0.4.2",
   "publisher": "local",
-  "engines": { "vscode": "^1.80.0" },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
   "main": "./extension.js",
-  "activationEvents": ["onLanguage:markdown", "onLanguage:yaml", "workspaceContains:Makefile"],
-  "extensionKind": ["workspace"],
-  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "activationEvents": [
+    "onLanguage:markdown",
+    "onLanguage:yaml",
+    "workspaceContains:Makefile"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
   "contributes": {
     "markdown.markdownItPlugins": true,
     "commands": [
-      { "command": "buildex.preview", "title": "Buildex: Preview", "icon": "$(open-preview)" },
-      { "command": "buildex.previewLight", "title": "Buildex: Preview (Light)", "icon": "$(preview)" },
-      { "command": "buildex.previewDark", "title": "Buildex: Preview (Dark)", "icon": "$(preview)" }
+      {
+        "command": "bitloom.preview",
+        "title": "Bitloom: Preview",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "bitloom.previewLight",
+        "title": "Bitloom: Preview (Light)",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "bitloom.previewDark",
+        "title": "Bitloom: Preview (Dark)",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "bitloom.previewAuto",
+        "title": "Bitloom: Preview (Auto theme)"
+      }
     ],
     "menus": {
       "editor/title": [
-        { "command": "buildex.preview", "group": "navigation",
-          "when": "resourceLangId == markdown || resourceLangId == yaml" },
-        { "command": "buildex.previewLight", "group": "navigation",
-          "when": "resourceLangId == markdown || resourceLangId == yaml" },
-        { "command": "buildex.previewDark", "group": "navigation",
-          "when": "resourceLangId == markdown || resourceLangId == yaml" }
+        {
+          "command": "bitloom.preview",
+          "group": "navigation",
+          "when": "resourceLangId == markdown || resourceLangId == yaml"
+        },
+        {
+          "command": "bitloom.previewLight",
+          "group": "navigation",
+          "when": "resourceLangId == markdown || resourceLangId == yaml"
+        },
+        {
+          "command": "bitloom.previewDark",
+          "group": "navigation",
+          "when": "resourceLangId == markdown || resourceLangId == yaml"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "bitloom.menu",
+          "when": "resourceExtname == .md",
+          "group": "navigation@9"
+        }
+      ],
+      "bitloom.menu": [
+        {
+          "command": "bitloom.preview",
+          "group": "1_open@1"
+        },
+        {
+          "command": "bitloom.previewLight",
+          "group": "2_theme@1"
+        },
+        {
+          "command": "bitloom.previewDark",
+          "group": "2_theme@2"
+        },
+        {
+          "command": "bitloom.previewAuto",
+          "group": "2_theme@3"
+        }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "bitloom.menu",
+          "when": "resourceExtname == .md",
+          "group": "navigation@9"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "submenu": "bitloom.menu",
+          "when": "resourceExtname == .md",
+          "group": "9_bitloom@1"
+        }
       ]
     },
     "configuration": {
-      "title": "Buildex",
+      "title": "Bitloom",
       "properties": {
-        "buildex.srcDir": { "type": "string", "default": "src", "description": "Projects folder, relative to the workspace" },
-        "buildex.outDir": { "type": "string", "default": "out", "description": "Output folder, relative to the workspace (as in Makefile)" },
-        "buildex.make": { "type": "string", "default": "make", "scope": "machine", "description": "make executable" },
-        "buildex.buildOnSave": { "type": "boolean", "default": true },
-        "buildex.preview.theme": {
+        "bitloom.srcDir": {
           "type": "string",
-          "enum": ["auto", "light", "dark"],
+          "default": "src",
+          "description": "Projects folder, relative to the workspace"
+        },
+        "bitloom.outDir": {
+          "type": "string",
+          "default": "out",
+          "description": "Output folder, relative to the workspace (as in Makefile)"
+        },
+        "bitloom.make": {
+          "type": "string",
+          "default": "make",
+          "scope": "machine",
+          "description": "make executable"
+        },
+        "bitloom.buildOnSave": {
+          "type": "boolean",
+          "default": true
+        },
+        "bitloom.preview.theme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "light",
+            "dark"
+          ],
           "default": "auto",
           "description": "Тема окна Preview"
         }
       }
-    }
+    },
+    "submenus": [
+      {
+        "id": "bitloom.menu",
+        "label": "Bitloom"
+      }
+    ]
   }
 }

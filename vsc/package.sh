@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Собирает VSIX из этой папки. VSIX — это zip, поэтому нужен только python3 (без npm и сети).
-#   bash package.sh             -> buildex-<версия>.vsix
+#   bash package.sh             -> bitloom-<версия>.vsix
 #   bash package.sh --install   то же и установить в VS Code
 set -euo pipefail
 cd "$(dirname "$0")"

@@ -5,6 +5,10 @@ import sys
 import urllib.parse
 from pathlib import Path
 
+import yaml
+
+from bitloom import split_embedded
+
 CODE = re.compile(r"^(```|~~~).*?^\1[ \t]*$|`[^`\n]*`", re.M | re.S)
 LINK = re.compile(r"\]\(\s*(<[^>]*>|[^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+\"[^\"]*\")?\s*\)"
                   r"|<(?:a|img)\b[^>]*?\s(?:href|src)=\"([^\"]*)\"")
@@ -44,11 +48,33 @@ def check(md):
             yield f"{md}:{line}: нет якоря: {url}"
 
 
+def duplicates(src=Path("src")):
+    """Встроенные сущности разных документов пишут в общую gen/: имена в проекте должны быть разными."""
+    for project in sorted(src.glob("*/")):
+        where = {}
+        for f in sorted(project.rglob("*")):
+            if f.suffix not in (".md", ".yaml", ".yml") or "gen" in f.parts or f.name == "bitloom.yaml":
+                continue
+            text = f.read_text(encoding="utf-8")
+            if f.suffix == ".md":
+                text = split_embedded(text)[1]
+            try:
+                for doc in yaml.safe_load_all(text):
+                    if isinstance(doc, dict) and "name" in doc:
+                        where.setdefault(str(doc["name"]), []).append(f)
+            except yaml.YAMLError:
+                pass                                  # об этом сообщит сборка
+        for name, found in where.items():
+            if len(found) > 1 and any(f.suffix == ".md" for f in found):
+                yield f"{found[-1]}: имя '{name}' уже занято в {found[0]}"
+
+
 files = []
 for arg in map(Path, sys.argv[1:] or ["out"]):
     if not arg.exists():
         sys.exit(f"не найдено: {arg}")
     files += sorted(arg.rglob("*.md")) if arg.is_dir() else [arg]
 broken = [msg for f in files for msg in check(f)]
-print("\n".join(broken + [f"проверено файлов: {len(files)}, битых ссылок: {len(broken)}"]))
+broken += duplicates()
+print("\n".join(broken + [f"проверено файлов: {len(files)}, проблем: {len(broken)}"]))
 sys.exit(1 if broken else 0)

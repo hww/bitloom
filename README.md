@@ -1,4 +1,4 @@
-# buildex — Architecture Documentation Generator
+# bitloom — Architecture Documentation Generator
 
 You describe the essence (registers, bits, codes, state machines, memory maps, timings) in YAML. Diagrams (SVG) and tables (Markdown) are generated automatically and referenced from the text with `{{...}}` directives.
 
@@ -8,13 +8,13 @@ Requirements: Python 3, PyYAML (`pip install pyyaml`), and GNU Make for project 
 
 ```text
 Makefile
-buildex.py
+bitloom.py
 plugins/*.py                  global plugins
 src/<project>/**/*.md         your text
 src/<project>/spec/*.yaml     specifications (several documents per file, separated by ---)
 src/<project>/images/         hand-made images
 src/<project>/plugins/*.py    optional: project plugins
-src/<project>/buildex.yaml    optional: lang: en | ru  ("Figure" / "Рис." captions)
+src/<project>/bitloom.yaml    optional: lang: en | ru  ("Figure" / "Рис." captions)
 out/<project>/                result: built .md, gen/, images/
 ```
 
@@ -40,7 +40,7 @@ Generated files exist only in `out/`, so check diagrams and tables there rather 
 ### Building a single file
 
 ```sh
-python3 buildex.py file doc.md -o out/doc.md [options]
+python3 bitloom.py file doc.md -o out/doc.md [options]
 ```
 
 The input may also be a `.yaml` specification: the result is a page with all the entities it declares.
@@ -54,14 +54,14 @@ The input may also be a `.yaml` specification: the result is a page with all the
 | `--lang en\|ru` | caption language (default: `en`) |
 | `--deps FILE` | write a dependency file for make |
 
-In this mode `buildex.yaml` is not read and plugins are not loaded automatically: use `--lang`, and `--require` or `{{require:...}}`.
+In this mode `bitloom.yaml` is not read and plugins are not loaded automatically: use `--lang`, and `--require` or `{{require:...}}`.
 
 ### Reference commands
 
 ```sh
-python3 buildex.py kinds              # list entity kinds
-python3 buildex.py explain bitfield   # schema and example
-python3 buildex.py new fsm ctl        # YAML boilerplate (to stdout)
+python3 bitloom.py kinds              # list entity kinds
+python3 bitloom.py explain bitfield   # schema and example
+python3 bitloom.py new fsm ctl        # YAML boilerplate (to stdout)
 ```
 
 ## 3. Dependencies
@@ -77,6 +77,23 @@ A file can declare what it needs:
 ```
 
 A dependency is a specification (`.yaml`) or a plugin (`.py`). Paths are searched next to the declaring file first, then in the `-I` directories. The directive does not appear in the output.
+
+### Specifications inside Markdown
+
+````markdown
+```yaml bitloom
+kind: bitfield
+name: ctrl
+width: 8
+fields:
+  - {name: MODE, bits: [2, 0]}
+  - {name: RSV, bits: [7, 3], reserved: true}
+```
+
+{{auto:ctrl}}
+````
+
+The block does not appear in the output; a plain `yaml` block stays as a code example. Such an entity is visible to its own file and to files that `include` or `require` it (`{{require:other.md}}`). Names must be unique within a project, which `make check` verifies.
 
 ## 4. Markdown Directives
 
@@ -140,3 +157,59 @@ The `msb: 31, lsb: 24` form is also accepted.
 ### Connectors
 
 A connector adds geometry to an existing `pins` entity. Each pin needs `pin: N` (a list for a bus: `pin: [3, 4, 5, 6]`).
+
+```yaml
+kind: connector
+name: j1
+pins: uart_pins            # single source of names, directions, descriptions
+type: header               # header | dip | sil | edge
+rows: 2
+per_row: 10
+numbering: zigzag          # zigzag | rowwise | ccw
+pin1: top-left             # top-left | top-right | bottom-left | bottom-right
+key: {side: bottom, kind: notch}   # notch | tab | semicircle | none
+orientation: vertical      # horizontal | vertical (or rotate: 0 | 90 | 180 | 270)
+```
+
+For card-edge connectors use `type: edge` with `sides: [B, A]`, `per_row`, and `gap_after` (key notch); pin numbers look like `B14`. Key and pin 1 positions are given for `rotate: 0`. Unassigned positions are drawn as NC, with a warning. See `src/demo/spec/demo_pcie.yaml`.
+
+## 6. Plugins
+
+New entities and directives are added without modifying `bitloom.py`. A plugin is a file with a `register(api)` function:
+
+```python
+def register(api):
+    api.register_kind("mykind", validate=..., diagram=..., table=..., anchors=..., help=(description, example_yaml))
+    api.register_directive("shout", lambda arg, ctx, P: arg.upper())   # {{shout:hi}} -> HI
+```
+
+Start from `plugins/_template.py`; files beginning with `_` are not loaded. The `api` object provides everything a plugin needs, so nothing has to be imported from bitloom. Report errors with `P.diag.err(where, msg)`. A plugin that depends on other entities (as `connector` does on `pins`) sets `order=1`.
+
+## 7. Validation and Errors
+
+Message format: `file:line kind 'name': what is wrong — hint`. Warnings (⚠️) do not stop the build.
+
+The generator checks for:
+
+- missing image files and unknown names in directives;
+- duplicate names and misspelled keys;
+- a forgotten `---` between YAML documents;
+- overlapping, out-of-bounds, or uncovered bits;
+- duplicate codes and values wider than the field;
+- unknown `enum`, `ref`, or `extends`;
+- overlapping memory regions and duplicate register offsets;
+- unknown or unreachable FSM states and unknown signals in timing arrows.
+
+Common problems:
+
+- `'NAME' is not defined` — the specification is not among the loaded ones: check that it is in `spec/` or declared with `{{require:...}}`.
+- `duplicate key 'title'` — a `---` separator is missing.
+- `duplicate name` — the same name is defined twice.
+
+## 8. Not Implemented Yet
+
+- Block and pipeline diagrams, code listings with automatic encoding.
+- Export to Verilog or C.
+- Setup, hold, and delay annotations in timing diagrams (only labelled arrows).
+- `{{ref:}}` links inside YAML values.
+- Schema validation with JSON Schema or Pydantic (checks are hand-written).

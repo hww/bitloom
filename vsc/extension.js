@@ -8,7 +8,7 @@ let queue = Promise.resolve();
 let previewPanel = null;
 let shown = null;   // { loc, source, target }: что сейчас в окне Preview
 
-const config = (uri) => vscode.workspace.getConfiguration("buildex", uri);
+const config = (uri) => vscode.workspace.getConfiguration("bitloom", uri);
 
 function toUri(u) {
   if (!u) return null;
@@ -49,7 +49,7 @@ function build(loc, uri) {
         if (error) output.appendLine(`[error] ${error.message}`);
         if (/[✅❌]/.test(stdout)) report(loc, stdout);
         if (error && !/❌/.test(stdout))
-          vscode.window.showErrorMessage("Buildex: make failed, see Output → Buildex");
+          vscode.window.showErrorMessage("Bitloom: make failed, see Output → Bitloom");
         resolve(!error);
       });
   });
@@ -91,24 +91,31 @@ function entityAt(document, row) {
   }
 }
 
-const theme = () => vscode.workspace.getConfiguration("buildex").get("preview.theme") || "auto";
+const theme = () => vscode.workspace.getConfiguration("bitloom").get("preview.theme") || "auto";
 
-async function setTheme(value) {
-  const cfg = vscode.workspace.getConfiguration("buildex");
+// из проводника и с вкладки команда получает uri файла, который может быть не открыт
+async function openIfNeeded(uri) {
+  if (uri?.fsPath && vscode.window.activeTextEditor?.document.uri.toString() !== uri.toString())
+    await vscode.window.showTextDocument(uri);
+}
+
+async function setTheme(value, uri) {
+  const cfg = vscode.workspace.getConfiguration("bitloom");
   const scope = cfg.inspect("preview.theme")?.workspaceValue === undefined
     ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace;
   await cfg.update("preview.theme", value, scope);
-  if (previewPanel) await render();
-  else await preview();
+  if (previewPanel && (!uri || shown?.source.toString() === uri.toString())) await render();
+  else await preview(uri);
 }
 
-async function preview() {
+async function preview(uri) {
+  await openIfNeeded(uri);
   const editor = vscode.window.activeTextEditor;
   const loc = editor && locate(editor.document.uri);
   if (!loc) {
     // фокус в самом окне Preview: перерисовываем то, что уже открыто
     if (shown) return render();
-    return vscode.window.showInformationMessage("Buildex: open a file inside a project folder");
+    return vscode.window.showInformationMessage("Bitloom: open a file inside a project folder");
   }
   const { document } = editor;
   const name = document.languageId === "markdown" ? null : entityAt(document, editor.selection.active.line);
@@ -198,7 +205,7 @@ async function openLink(href) {
   const file = path.resolve(path.dirname(shown.target), decodeURIComponent(link.split("?")[0]));
   const { root } = shown.loc;
   if (!inside(root, file)) return;
-  if (!fs.existsSync(file)) return vscode.window.showWarningMessage(`Buildex: broken link ${href}`);
+  if (!fs.existsSync(file)) return vscode.window.showWarningMessage(`Bitloom: broken link ${href}`);
   if (!file.endsWith(".md")) return vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
 
   const anchor = hash && decodeURIComponent(hash);
@@ -227,27 +234,53 @@ function yamlFiles(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
     const p = path.join(dir, d.name);
     if (d.isDirectory()) return ["gen", "images"].includes(d.name) ? [] : yamlFiles(p);
-    return /\.ya?ml$/.test(d.name) && d.name !== "buildex.yaml" ? [p] : [];
+    return /\.ya?ml$/.test(d.name) && d.name !== "bitloom.yaml" ? [p] : [];
   });
 }
 
 const textOf = (file) => vscode.workspace.textDocuments.find((d) => d.uri.fsPath === file)?.getText()
   ?? fs.readFileSync(file, "utf8");
 
+// строки .md, где оставлен только YAML из блоков ```yaml bitloom (нумерация сохраняется)
+function embedded(text) {
+  let fence = null, ours = false, indent = 0;
+  return text.split(/\r?\n/).map((line) => {
+    const m = line.match(/^([ \t]*)(`{3,}|~{3,})[ \t]*(.*?)[ \t]*$/);
+    if (!fence && m) {
+      fence = m[2];
+      indent = m[1].length;
+      ours = /^ya?ml\s+bitloom$/.test(m[3]);
+      return ours ? "---" : "";
+    }
+    if (fence && m && !m[3] && m[2][0] === fence[0] && m[2].length >= fence.length) {
+      fence = null;
+      ours = false;
+      return "";
+    }
+    return ours ? line.slice(indent) : "";
+  });
+}
+
 function entities(uri) {
   const loc = locate(uri);
   if (!loc) return [];
   const files = new Set(yamlFiles(loc.src));
-  // спецификации вне проекта, объявленные через {{require:}}
-  const self = uri.fsPath;
-  for (const m of textOf(self).matchAll(/\{\{\s*require\s*:\s*([^{}]+?\.ya?ml)\s*\}\}/g)) {
-    const file = [path.dirname(self), loc.src, path.join(loc.src, "spec")]
-      .map((d) => path.resolve(d, m[1])).find((f) => fs.existsSync(f));
-    if (file) files.add(file);
+  // сам документ и всё, что он подключает через require и include (в том числе вне проекта)
+  const queue = [uri.fsPath], seen = new Set();
+  while (queue.length) {
+    const self = queue.pop();
+    if (seen.has(self)) continue;
+    seen.add(self);
+    if (/\.(ya?ml|md)$/.test(self)) files.add(self);
+    for (const m of textOf(self).matchAll(/\{\{\s*(?:require|include)\s*:\s*([^{}]+?\.(?:ya?ml|md))\s*\}\}/g)) {
+      const file = [path.dirname(self), loc.src, path.join(loc.src, "spec")]
+        .map((d) => path.resolve(d, m[1])).find((f) => fs.existsSync(f));
+      if (file) queue.push(file);
+    }
   }
   const list = [];
   for (const file of files) {
-    const lines = textOf(file).split(/\r?\n/);
+    const lines = file.endsWith(".md") ? embedded(textOf(file)) : textOf(file).split(/\r?\n/);
     let start = 0;
     for (let i = 0; i <= lines.length; i++) {
       if (i < lines.length && !lines[i].startsWith("---")) continue;
@@ -323,7 +356,7 @@ function complete(document, position) {
   const names = (filter) => entities(document.uri).filter(filter)
     .map((e) => [e.name, [e.kind, e.title].filter(Boolean).join(" · ")]);
   let m;
-  if (document.languageId === "yaml") {
+  if (document.languageId === "yaml" || embedded(document.getText())[position.line]) {
     m = before.match(/\b(enum|ref|extends|pins):\s*["']?([\w-]*)$/);
     return m && items(m[2], names((e) => e.kind === YAML_KEYS[m[1]]));
   }
@@ -340,7 +373,7 @@ function complete(document, position) {
     const ext = m[1] ? ".svg" : ".md";
     return items(m[2], names((e) => !m[1] || !NO_DIAGRAM.includes(e.kind)).map(([n, d]) => [n + ext, d]));
   }
-  if ((m = before.match(/(?<!\\)\{\{([a-z]*)$/))) return items(m[1], DIRECTIVES.map((d) => [d + ":", "buildex"]));
+  if ((m = before.match(/(?<!\\)\{\{([a-z]*)$/))) return items(m[1], DIRECTIVES.map((d) => [d + ":", "bitloom"]));
 }
 
 // открытое окно Preview следует за активным .md
@@ -419,12 +452,12 @@ async function render() {
   const current = shown;
   const { loc, target } = current;
   if (!fs.existsSync(target))
-    return vscode.window.showWarningMessage("Buildex: nothing to preview, see Problems and Output → Buildex");
+    return vscode.window.showWarningMessage("Bitloom: nothing to preview, see Problems and Output → Bitloom");
 
   if (!previewPanel) {
     previewPanel = vscode.window.createWebviewPanel(
-      "buildexPreview",
-      "Buildex Preview",
+      "bitloomPreview",
+      "Bitloom Preview",
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: true, localResourceRoots: [vscode.Uri.file(loc.root)] }
     );
@@ -501,7 +534,7 @@ function hover(document, position) {
       if (fs.existsSync(table) && (what !== "figure" || !picture))
         parts.push(fs.readFileSync(table, "utf8").replace(/\x3ca id="[^"]*"\x3e\x3c\/a\x3e/g, "")
           .replace(/!\[[^\]]*\]\([^)]*\.svg\)/g, ""));
-      if (!parts.join("").trim()) parts.push(`\`${name}\` is not built yet: save the file or run Buildex: Preview`);
+      if (!parts.join("").trim()) parts.push(`\`${name}\` is not built yet: save the file or run Bitloom: Preview`);
       const text = new vscode.MarkdownString(parts.join("\n\n"));
       text.baseUri = vscode.Uri.file(loc.gen + path.sep);
       return new vscode.Hover(text, new vscode.Range(position.line, m.index, position.line, m.index + m[0].length));
@@ -542,16 +575,17 @@ function renderDirective(loc, name, what, md) {
 }
 
 function activate(context) {
-  output = vscode.window.createOutputChannel("Buildex");
-  diagnostics = vscode.languages.createDiagnosticCollection("buildex");
+  output = vscode.window.createOutputChannel("Bitloom");
+  diagnostics = vscode.languages.createDiagnosticCollection("bitloom");
 
   context.subscriptions.push(
     output,
     diagnostics,
 
-    vscode.commands.registerCommand("buildex.preview", preview),
-    vscode.commands.registerCommand("buildex.previewLight", () => setTheme("light")),
-    vscode.commands.registerCommand("buildex.previewDark", () => setTheme("dark")),
+    vscode.commands.registerCommand("bitloom.preview", preview),
+    vscode.commands.registerCommand("bitloom.previewLight", (uri) => setTheme("light", uri)),
+    vscode.commands.registerCommand("bitloom.previewDark", (uri) => setTheme("dark", uri)),
+    vscode.commands.registerCommand("bitloom.previewAuto", (uri) => setTheme("auto", uri)),
 
     vscode.window.onDidChangeActiveTextEditor(follow),
     vscode.languages.registerDefinitionProvider(
@@ -567,7 +601,7 @@ function activate(context) {
     }),
 
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("buildex.preview.theme") && previewPanel) return render();
+      if (e.affectsConfiguration("bitloom.preview.theme") && previewPanel) return render();
     }),
 
     vscode.languages.registerHoverProvider(
@@ -589,7 +623,7 @@ function activate(context) {
   return {
     extendMarkdownIt(md) {
       // номер строки на каждом блоке — по нему webview выставляет прокрутку
-      md.core.ruler.push("buildex_lines", (state) => {
+      md.core.ruler.push("bitloom_lines", (state) => {
         for (const t of state.tokens) if (t.map && t.nesting !== -1) t.attrSet("data-bx-line", String(t.map[0]));
       });
       const defaultRender =
