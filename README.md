@@ -1,4 +1,4 @@
-# bitloom — Architecture Documentation Generator
+# BitLoom — Architecture Documentation Generator
 
 You describe the essence (registers, bits, codes, state machines, memory maps, timings) in YAML. Diagrams (SVG) and tables (Markdown) are generated automatically and referenced from the text with `{{...}}` directives.
 
