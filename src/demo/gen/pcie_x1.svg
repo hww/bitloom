@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="618" viewBox="0 0 460 618">
+<defs>
+<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<rect width="6" height="6" fill="#FFFFFF"/><line x1="0" y1="0" x2="0" y2="6" stroke="#B0B0B0" stroke-width="2"/></pattern>
+<pattern id="xpat" width="8" height="8" patternUnits="userSpaceOnUse">
+<rect width="8" height="8" fill="#FFFFFF"/><path d="M0 0L8 8M8 0L0 8" stroke="#C07070" stroke-width="1"/></pattern>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M0 0L10 5L0 10z" fill="#000000"/></marker>
+</defs>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace}</style>
+<rect width="460" height="618" fill="#FFFFFF"/>
+<text x="32" y="38" font-size="22" font-weight="700" fill="#000000">PCIe x1 — сигналы</text>
+<text x="32" y="62" font-size="14" fill="#555555">22 signals</text>
+<rect x="146" y="96" width="220" height="492" fill="#F2F2F2" stroke="#000000" stroke-width="2"/>
+<text x="256" y="347" font-size="15" text-anchor="middle" fill="#888888" font-weight="700">PCIe x1</text>
+<line x1="92" y1="124" x2="146" y2="124" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 124 L118 119.5 L118 128.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="139" font-size="9.5" text-anchor="start" fill="#555555" class="m">B5</text>
+<text x="156" y="128" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m">SMCLK</text>
+<line x1="92" y1="162" x2="146" y2="162" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 162 L118 157.5 L118 166.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="177" font-size="9.5" text-anchor="start" fill="#555555" class="m">B9</text>
+<text x="156" y="166" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m" style="text-decoration:overline">TRST_N</text>
+<line x1="92" y1="200" x2="146" y2="200" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 200 L118 195.5 L118 204.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="215" font-size="9.5" text-anchor="start" fill="#555555" class="m">A1</text>
+<text x="156" y="204" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m" style="text-decoration:overline">PRSNT1_N</text>
+<line x1="92" y1="238" x2="146" y2="238" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 238 L118 233.5 L118 242.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="253" font-size="9.5" text-anchor="start" fill="#555555" class="m">B17</text>
+<text x="156" y="242" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m" style="text-decoration:overline">PRSNT2_N</text>
+<line x1="92" y1="276" x2="146" y2="276" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 276 L118 271.5 L118 280.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="291" font-size="9.5" text-anchor="start" fill="#555555" class="m">A5</text>
+<text x="156" y="280" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m">TCK</text>
+<line x1="92" y1="314" x2="146" y2="314" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 314 L118 309.5 L118 318.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="329" font-size="9.5" text-anchor="start" fill="#555555" class="m">A6</text>
+<text x="156" y="318" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m">TDI</text>
+<line x1="92" y1="352" x2="146" y2="352" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 352 L118 347.5 L118 356.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="367" font-size="9.5" text-anchor="start" fill="#555555" class="m">A8</text>
+<text x="156" y="356" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m">TMS</text>
+<line x1="92" y1="390" x2="146" y2="390" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 390 L118 385.5 L118 394.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="405" font-size="9.5" text-anchor="start" fill="#555555" class="m">A11</text>
+<text x="156" y="394" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m" style="text-decoration:overline">PERST_N</text>
+<line x1="92" y1="428" x2="146" y2="428" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 428 L118 423.5 L118 432.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="443" font-size="9.5" text-anchor="start" fill="#555555" class="m">A13</text>
+<text x="156" y="432" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m">REFCLK_P</text>
+<line x1="92" y1="466" x2="146" y2="466" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 466 L118 461.5 L118 470.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="481" font-size="9.5" text-anchor="start" fill="#555555" class="m">A14</text>
+<text x="156" y="470" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m">REFCLK_N</text>
+<line x1="92" y1="504" x2="146" y2="504" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 504 L118 499.5 L118 508.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="519" font-size="9.5" text-anchor="start" fill="#555555" class="m">A16</text>
+<text x="156" y="508" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m">PERp0</text>
+<line x1="92" y1="542" x2="146" y2="542" stroke="#000000" stroke-width="1.8"/>
+<path d="M125 542 L118 537.5 L118 546.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="96" y="557" font-size="9.5" text-anchor="start" fill="#555555" class="m">A17</text>
+<text x="156" y="546" font-size="13" text-anchor="start" fill="#000000" font-weight="700" class="m">PERn0</text>
+<line x1="366" y1="124" x2="420" y2="124" stroke="#000000" stroke-width="1.8"/>
+<text x="362" y="139" font-size="9.5" text-anchor="end" fill="#555555" class="m">B1,B2,A2,A3</text>
+<text x="356" y="128" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m">+12V</text>
+<line x1="366" y1="162" x2="420" y2="162" stroke="#000000" stroke-width="1.8"/>
+<text x="362" y="177" font-size="9.5" text-anchor="end" fill="#555555" class="m">B8,A9,A10</text>
+<text x="356" y="166" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m">+3.3V</text>
+<line x1="366" y1="200" x2="420" y2="200" stroke="#000000" stroke-width="1.8"/>
+<text x="362" y="215" font-size="9.5" text-anchor="end" fill="#555555" class="m">B10</text>
+<text x="356" y="204" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m">3.3Vaux</text>
+<line x1="366" y1="238" x2="420" y2="238" stroke="#000000" stroke-width="1.8"/>
+<text x="362" y="253" font-size="9.5" text-anchor="end" fill="#555555" class="m">B4,B7,B13,B16,B18,A4,A12,A15,A18</text>
+<text x="356" y="242" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m">GND</text>
+<line x1="366" y1="276" x2="420" y2="276" stroke="#000000" stroke-width="1.8"/>
+<path d="M387 276 L392 272 M387 276 L392 280 M399 276 L394 272 M399 276 L394 280" fill="none" stroke="#000000" stroke-width="1.3"/>
+<text x="362" y="291" font-size="9.5" text-anchor="end" fill="#555555" class="m">B6</text>
+<text x="356" y="280" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m">SMDAT</text>
+<line x1="366" y1="314" x2="420" y2="314" stroke="#000000" stroke-width="1.8"/>
+<path d="M399 314 L392 309.5 L392 318.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="362" y="329" font-size="9.5" text-anchor="end" fill="#555555" class="m">B11</text>
+<text x="356" y="318" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m" style="text-decoration:overline">WAKE_N</text>
+<line x1="366" y1="352" x2="420" y2="352" stroke="#000000" stroke-width="1.8"/>
+<path d="M399 352 L392 347.5 L392 356.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="362" y="367" font-size="9.5" text-anchor="end" fill="#555555" class="m">A7</text>
+<text x="356" y="356" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m">TDO</text>
+<line x1="366" y1="390" x2="420" y2="390" stroke="#000000" stroke-width="1.8"/>
+<path d="M399 390 L392 385.5 L392 394.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="362" y="405" font-size="9.5" text-anchor="end" fill="#555555" class="m">B14</text>
+<text x="356" y="394" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m">PETp0</text>
+<line x1="366" y1="428" x2="420" y2="428" stroke="#000000" stroke-width="1.8"/>
+<path d="M399 428 L392 423.5 L392 432.5 Z" fill="#000000" stroke="#000000" stroke-width="1"/>
+<text x="362" y="443" font-size="9.5" text-anchor="end" fill="#555555" class="m">B15</text>
+<text x="356" y="432" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m">PETn0</text>
+<line x1="366" y1="466" x2="420" y2="466" stroke="#000000" stroke-width="1.8"/>
+<text x="362" y="481" font-size="9.5" text-anchor="end" fill="#555555" class="m">B3,B12</text>
+<text x="356" y="470" font-size="13" text-anchor="end" fill="#000000" font-weight="700" class="m">RSVD</text>
+</svg>
