@@ -1,0 +1,40 @@
+#+TITLE: Все сущности
+#+LANGUAGE: ru
+
+Ссылки: {{ref:uart_ctrl}}, {{ref:uart_ctrl.MODE}}.
+
+{{auto:t_const}}
+
+{{auto:t_encoding}}
+
+{{auto:t_timing}}
+
+{{auto:t_fsm}}
+
+{{auto:t_connector}}
+
+{{auto:spi_cmds}}
+
+{{auto:spi_flags}}
+
+{{auto:spi_cmd}}
+
+{{auto:spi_status}}
+
+{{auto:spi_load}}
+
+{{auto:uart_modes}}
+
+{{auto:uart_ctrl}}
+
+{{auto:uart_ctrl_boot}}
+
+{{auto:timer64}}
+
+{{auto:uart}}
+
+{{auto:soc_map}}
+
+{{auto:uart_pins}}
+
+[[file:gen/uart.svg]]

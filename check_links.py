@@ -53,7 +53,7 @@ def duplicates(src=Path("src")):
     for project in sorted(src.glob("*/")):
         where = {}
         for f in sorted(project.rglob("*")):
-            if f.suffix not in (".md", ".yaml", ".yml") or "gen" in f.parts or f.name == "bitloom.yaml":
+            if f.suffix not in (".md", ".yaml", ".yml") or "gen" in f.parts or f.name == "buildex.yaml":
                 continue
             text = f.read_text(encoding="utf-8")
             if f.suffix == ".md":

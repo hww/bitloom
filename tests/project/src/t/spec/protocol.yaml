@@ -1,0 +1,53 @@
+kind: enum
+name: spi_cmds
+title: "Команды SPI"
+width: 8
+entries:
+  - {value: 0x01, name: LOAD}
+  - {value: 0x02, name: STATUS}
+---
+kind: bitfield
+name: spi_flags
+title: "Флаги ответа"
+width: 8
+fields:
+  - {name: BUSY, bit: 0}
+  - {name: ERR,  bit: 1}
+  - {name: RSV,  bits: [7,2], reserved: true}
+---
+kind: packet
+name: spi_cmd
+title: "SPI: команда"
+fields:
+  - {name: SOF,  size: 8,  value: 0xA5}
+  - {name: CMD,  size: 8,  enum: spi_cmds}
+  - {name: LEN,  size: 16, description: "Длина данных"}
+  - {name: DATA, size: LEN}
+  - {name: CRC,  size: 8,  covers: [CMD, LEN, DATA], description: "CRC-8"}
+---
+kind: packet
+name: spi_status
+title: "SPI: ответ"
+unit: 16
+fields:
+  - {name: SOF,   size: 8, value: 0x5A}
+  - {name: FLAGS, size: 8, ref: spi_flags}
+  - {name: COUNT, size: 16, description: "Принято байт"}
+---
+kind: sequence
+name: spi_load
+title: "Загрузка блока"
+actors: [CPU, {name: AMEB, title: "AMEB slot"}]
+steps:
+  - {from: CPU, to: AMEB, packet: spi_cmd, label: "LOAD"}
+  - loop: "BUSY = 1"
+    steps:
+      - {from: CPU, to: AMEB, label: "STATUS?"}
+      - {from: AMEB, to: CPU, packet: spi_status, reply: true}
+  - alt: "ERR = 0"
+    steps:
+      - {from: CPU, to: CPU, label: "блок принят"}
+    else:
+      - {from: CPU, to: AMEB, packet: spi_cmd, label: "повтор", lost: true}
+      - {delay: "таймаут 10 мс"}
+      - {note: "после трёх попыток — ошибка", over: [CPU]}

@@ -1,0 +1,3 @@
+# Makefile для репозитория документации
+BITLOOM_HOME ?= tools/bitloom
+include $(BITLOOM_HOME)/bitloom.mk

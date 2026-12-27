@@ -1,0 +1,65 @@
+---
+kind: const
+name: t_const
+title: "Constants"
+values:
+  PAGE_SIZE: 256
+  BOOT_ADDR: 0x0000
+---
+kind: encoding
+name: t_encoding
+title: "Instruction formats"
+width: 16
+common:
+  - {name: OPC, bits: [15,14], description: "Format selector"}
+variants:
+  - name: alu
+    when: {OPC: 0}
+    fields:
+      - {name: RD, bits: [13,10]}
+      - {name: IMM, bits: [9,0], description: "Immediate"}
+  - name: jmp
+    when: {OPC: 1}
+    fields:
+      - {name: ADDR, bits: [13,0]}
+---
+kind: timing
+name: t_timing
+title: "Write cycle"
+signals:
+  - {name: CLK,  wave: "p......."}
+  - {name: CS,   wave: "10....1."}
+  - {name: ADDR, wave: "x=.....x", data: ["A0"]}
+  - {name: DATA, wave: "x.==..x.", data: ["D0", "D1"]}
+arrows:
+  - {from: [CS, 1], to: [DATA, 2], text: "t_su"}
+---
+kind: fsm
+name: t_fsm
+title: "Controller FSM"
+initial: IDLE
+states:
+  - {name: IDLE, output: "busy=0"}
+  - {name: RUN,  output: "busy=1"}
+  - {name: DONE}
+transitions:
+  - {from: IDLE, to: RUN,  when: "start", do: "load"}
+  - {from: RUN,  to: RUN,  when: "!last"}
+  - {from: RUN,  to: DONE, when: "last"}
+  - {from: DONE, to: IDLE}
+---
+kind: connector
+name: t_connector
+title: "J1 — разъём (вид сверху)"
+pins: uart_pins            # имя сущности kind: pins; у выводов нужен pin: N (или список [3,4,5,6] для шины)
+type: header               # header | dip | sil | edge
+rows: 2                    # header: 1 или 2 (dip всегда 2, sil всегда 1)
+per_row: 10                # позиций в ряду (или count: общее число позиций)
+numbering: zigzag          # zigzag | rowwise | ccw   (по умолчанию: header zigzag, dip ccw, sil rowwise)
+pin1: top-left             # top-left | top-right | bottom-left | bottom-right
+key: {side: bottom, kind: notch}   # side: top|bottom|left|right;  kind: notch | tab | semicircle | none
+pitch: 2.54                # мм, только подпись
+orientation: horizontal    # horizontal | vertical   (или rotate: 0 | 90 | 180 | 270)
+labels: top                # для одного ряда: на какой стороне подписи (top | bottom)
+# edge (карточный разъём): sides: [B, A], per_row: 18, gap_after: 11 (прорезь-ключ), номера в pins: «pin: B14»
+# assign: {1: VCC, 2: {name: GND, dir: gnd}}   # дополнительно / вместо pins: позиция -> сигнал
