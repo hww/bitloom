@@ -7,6 +7,7 @@
 #   make -k           не останавливаться на проекте с ошибкой
 #   make html         экспортировать .org в HTML (нужен Emacs)
 #   make check        собрать всё и найти битые ссылки
+#   make headers      C-заголовки: src/<проект>/spec/X.yaml -> out/<проект>/include/X.h
 #   make clean
 # Пути с пробелами не поддерживаются (ограничение make).
 
@@ -24,14 +25,14 @@ PLUGINS   = $(sort $(abspath $(wildcard $(TOOL)plugins/[!_]*.py plugins/[!_]*.py
 
 ifndef PROJECT
 # ---------- верхний уровень: по очереди вызывает себя для каждого проекта ----------
-.PHONY: all clean check html $(PROJECTS)
+.PHONY: all clean check html headers $(PROJECTS)
 all: $(PROJECTS)
 $(PROJECTS):
 	+@$(MAKE) --no-print-directory -f $(SELF) PROJECT=$@
 clean:
 	+@for p in $(PROJECTS); do $(MAKE) --no-print-directory -f $(SELF) PROJECT=$$p clean; done
-html:
-	+@for p in $(PROJECTS); do $(MAKE) --no-print-directory -f $(SELF) PROJECT=$$p html || exit 1; done
+html headers:
+	+@for p in $(PROJECTS); do $(MAKE) --no-print-directory -f $(SELF) PROJECT=$$p $@ || exit 1; done
 check: all
 	$(PYTHON) $(TOOL)check_links.py out $(wildcard README.md)
 
@@ -55,11 +56,14 @@ ORG_OUT  := $(patsubst $(DOC_DIR)/%.org,$(OUT)/%.org,$(ORGS))
 HTML     := $(ORG_OUT:.org=.html)
 COPIES   := $(patsubst $(DOC_DIR)/%,$(OUT)/%,$(IMAGES))
 DEPDIR   := $(OUT)/.deps
+HEADERS_DIR ?= $(OUT)/include
+SPECS    := $(wildcard $(DOC_DIR)/spec/*.yaml)
+HEADERS  := $(patsubst $(DOC_DIR)/spec/%.yaml,$(HEADERS_DIR)/%.h,$(SPECS))
 FLAGS     = $(addprefix -I ,$(INCLUDES)) $(addprefix --require ,$(PRELUDE)) --gen $(GEN) --lang $(DOCLANG)
 STAMP    := $(DEPDIR)/flags
 MARK     := $(OUT)/.bitloom-out
 
-.PHONY: all clean html FORCE
+.PHONY: all clean html headers FORCE
 all: $(TARGETS) $(ORG_OUT) $(COPIES)
 html: $(HTML) $(COPIES)
 
@@ -71,6 +75,12 @@ $(ORG_OUT): $(OUT)/%.org: $(DOC_DIR)/%.org $(STAMP)
 
 $(HTML): %.html: %.org $(TOOL)org-html.el
 	$(EMACS) -Q --batch -l $(TOOL)org-html.el --visit $< -f bitloom-export-html
+
+headers: $(HEADERS)
+	@:
+
+$(HEADERS): $(HEADERS_DIR)/%.h: $(DOC_DIR)/spec/%.yaml $(STAMP)
+	@$(PYTHON) $(TOOL)export/c_header.py $< -o $@ $(addprefix --require ,$(PRELUDE)) --deps $(DEPDIR)/$*.h.d
 
 # images/ копируется целиком: на часть картинок ссылаются из HTML
 $(COPIES): $(OUT)/%: $(DOC_DIR)/% $(STAMP)
@@ -85,5 +95,6 @@ $(STAMP): FORCE
 clean:
 	@if [ -f $(MARK) ]; then rm -rf $(OUT); elif [ -e $(OUT) ]; then echo "$(OUT): not created by this Makefile, not removed"; fi
 
--include $(patsubst $(OUT)/%.md,$(DEPDIR)/%.d,$(TARGETS)) $(patsubst $(OUT)/%.org,$(DEPDIR)/%.org.d,$(ORG_OUT))
+-include $(patsubst $(OUT)/%.md,$(DEPDIR)/%.d,$(TARGETS)) $(patsubst $(OUT)/%.org,$(DEPDIR)/%.org.d,$(ORG_OUT)) \
+         $(patsubst $(HEADERS_DIR)/%.h,$(DEPDIR)/%.h.d,$(HEADERS))
 endif

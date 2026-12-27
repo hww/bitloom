@@ -3,6 +3,7 @@
 import difflib
 import filecmp
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,29 @@ def make(work, *args):
     r = subprocess.run(["make", "--no-print-directory", f"BITLOOM_HOME={TOOL}", *args],
                        cwd=work, env=env, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
+
+
+def compile_headers(work):
+    """Все заголовки вместе должны компилироваться как C89 и как C++, а каждый #define — вычисляться."""
+    headers = sorted((work / "out").glob("*/include/*.h"))
+    uses = []
+    for h in headers:
+        for name, args, value in re.findall(r"^#define (\w+)(\([^)]*\))? +(\S.*)$", h.read_text(encoding="utf-8"), re.M):
+            call = f"({', '.join('1' for _ in args.split(','))})" if args else ""
+            uses.append(f"    {'(void)sizeof' if value.startswith(chr(34)) else '(void)'}({name}{call});")
+    code = "".join(f'#include "{h.as_posix()}"\n' for h in headers) + "int main(void)\n{\n" + "\n".join(uses) + "\n    return 0;\n}\n"
+    problems = []
+    for compiler, std, suffix in (("cc", "c89", "c"), ("c++", "c++11", "cpp")):
+        if not shutil.which(compiler):
+            print(f"{compiler} не найден: заголовки не компилировались")
+            continue
+        source = work / f"check.{suffix}"
+        source.write_text(code, encoding="utf-8")
+        r = subprocess.run([compiler, f"-std={std}", "-Wall", "-Werror", "-fsyntax-only", str(source)],
+                           capture_output=True, text=True)
+        if r.returncode:
+            problems.append(f"заголовки, {std}:\n{r.stderr[:800]}")
+    return problems
 
 
 def results(root):
@@ -70,6 +94,11 @@ def main():
         code, log = make(work, "check")
         if code:
             failed.append(f"check:\n{log}")
+        code, log = make(work, "headers")
+        if code:
+            failed.append(f"headers:\n{log[-800:]}")
+        else:
+            failed += compile_headers(work)
         if shutil.which("emacs"):
             code, log = make(work, "html")
             if code:
