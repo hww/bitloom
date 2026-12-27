@@ -16,6 +16,8 @@
 
 {{table:uart_ctrl}}
 
+{{table:uart_modes}}
+
 ### Наследование: `extends` + `fixed`
 
 Регистр при старте — это тот же {{ref:uart_ctrl}}, но с зафиксированными `EN` и `MODE`:
@@ -37,3 +39,4 @@
 ## Выводы блока
 
 {{auto:uart_pins}}
+

@@ -1776,6 +1776,9 @@ def load_specs(P, spec_dir):
 FENCE = re.compile(r"^([ \t]*)(`{3,}|~{3,})[ \t]*(.*?)[ \t]*$")
 
 
+ORG_BEGIN = re.compile(r"^[ \t]*#\+begin_src[ \t]+ya?ml\b.*[ \t]:bitloom\b", re.I)
+
+
 def split_embedded(text):
     """Блоки ```yaml biloom в Markdown -> (текст без них, их YAML).
 
@@ -1787,6 +1790,16 @@ def split_embedded(text):
     keep, fence, ours, indent = [], None, False, 0
     for i, line in enumerate(lines):
         m = FENCE.match(line)
+        if fence is None and ORG_BEGIN.match(line):
+            fence, ours = "org", True
+            spec[i] = "---"
+            continue
+        if fence == "org":
+            if line.strip().lower() == "#+end_src":
+                fence, ours = None, False
+            else:
+                spec[i] = line
+            continue
         if fence is None and m:
             fence, indent = m.group(2), len(m.group(1))
             ours = m.group(3).split() in (["yaml", "biloom"], ["yml", "biloom"], ["yaml", "bitloom"], ["yml", "bitloom"])
@@ -1807,7 +1820,7 @@ def split_embedded(text):
 
 def load_spec_file(P, yml, items):
     text, shown = yml.read_text(encoding="utf-8"), yml.name
-    if yml.suffix.lower() == ".md":
+    if yml.suffix.lower() in (".md", ".org"):
         text, shown = split_embedded(text)[1], Path(os.path.relpath(yml)).as_posix()
         if not text:
             return
@@ -1846,6 +1859,7 @@ IMG_GEN = re.compile(r"!\[(?P<alt>[^\]]*)\]\((?P<path>(?:\./|(?:\.\./)+)?gen/(?P
 COMBINED = re.compile(DIRECTIVE.pattern + "|" + IMG_GEN.pattern + "|" + LEGACY_INC.pattern)
 
 
+ORG_FILE = re.compile(r"\[\[file:([^]]+?\.(?:svg|png|jpe?g|gif|webp|pdf))\]", re.I)
 MD_IMG = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
 _CODE_SPANS = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 
@@ -1868,11 +1882,98 @@ class Ctx:
         self.count = {"figure": 0, "table": 0}
         self.incdir = None      # None: {{include}} ищется в docs/ проекта; иначе — от включающего файла
         self.search = []        # каталоги -I
+        self.org = False        # вставки в синтаксисе org
+        self.targets, self.refs = set(), []
 
     def rel(self, target):
         if target.startswith("gen/"):
             target = posixpath.join(self.P.gendir, target[4:])
         return posixpath.relpath(target, self.docdir or ".")
+
+
+# =============================================================================
+#  Org mode: генераторы выдают Markdown, для .org переводим только вставляемое директивами
+# =============================================================================
+ORG_IMG = re.compile(r"^(?P<head>(?:[ \t]*#\+[A-Za-z_]+:.*\n)*)[ \t]*\[\[file:(?:\./|(?:\.\./)+)?gen/(?P<img>[^]/\s]+)\.svg\]\][ \t]*$", re.M)
+_MD_INLINE = re.compile(r"`(?P<code>[^`\n]+)`"
+                        r"|!\[[^\]]*\]\((?P<img>[^)]+)\)"
+                        r"|\[(?P<label>(?:`[^`]*`|[^\]])*)\]\((?P<url>[^)]+)\)"
+                        r"|<a id=\"(?P<anchor>[^\"]+)\"></a>"
+                        r"|\*\*(?P<bold>.+?)\*\*"
+                        r"|(?<![\w*])\*(?P<em>[^*\s][^*\n]*?)\*(?![\w*])"
+                        r"|(?P<br><br\s*/?>)")
+
+
+def org_ref(ctx, key, label):
+    """Ссылка разрешается в конце (org_resolve): цель может стоять в документе ниже."""
+    ctx.refs.append((key, label))
+    return f"\x00R{len(ctx.refs) - 1}\x00"
+
+
+def org_target(ctx, key):
+    """True, если эта цель встречается впервые: дубликаты ломают ссылки в org и LaTeX."""
+    new = key not in ctx.targets
+    ctx.targets.add(key)
+    return new
+
+
+def org_inline(text, ctx, entity):
+    def one(m):
+        g = m.lastgroup
+        if g == "code":
+            return f"={m['code']}="
+        if g == "img":
+            return f"[[file:{m['img']}]]"
+        if g == "url":
+            label = m["label"].strip("`")
+            page = re.search(r"(?:^|/)([\w-]+)\.md(?:#([\w-]+))?$", m["url"])
+            if page and page[1] in ctx.P.REG:
+                return org_ref(ctx, page[1] + (f".{page[2]}" if page[2] else ""), label)
+            return f"[[{m['url']}][{org_inline(label, ctx, entity)}]]"
+        if g == "anchor":
+            key = f"{entity}.{m['anchor']}"
+            return f"<<{key}>> " if entity and org_target(ctx, key) else ""
+        if g == "bold":
+            return f"*{org_inline(m['bold'], ctx, entity)}*"
+        if g == "em":
+            return f"/{org_inline(m['em'], ctx, entity)}/"
+        return " "
+
+    return _MD_INLINE.sub(one, text)
+
+
+def md_to_org(text, ctx, entity=""):
+    out, fenced = [], False
+    for line in text.split("\n"):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            out.append(f"#+begin_src {line.strip()[3:]}".rstrip() if fenced else "#+end_src")
+        elif fenced:
+            out.append(line)
+        elif re.match(r"^\|(?:\s*:?-+:?\s*\|)+$", line):
+            out.append("|" + "+".join("---" for _ in line.strip("|").split("|")) + "|")
+        else:
+            line = re.sub(r"^(\s*)\*[ \t]+", r"\1- ", line.replace("\\|", "\\vert{}"))   # "* " в org — заголовок
+            line = re.sub(r"^#{1,6}[ \t]+(.*)$", r"**\1**", line)
+            out.append(org_inline(line, ctx, entity))
+    return "\n".join(out)
+
+
+def org_block(ctx, name, title, body):
+    """#+NAME и #+CAPTION перед рисунком или таблицей; нумерует сам org."""
+    head = f"#+NAME: {name}\n" if org_target(ctx, name) else ""
+    return f"{head}#+CAPTION: {title}\n{body}"
+
+
+def org_resolve(text, ctx):
+    def one(m):
+        key, label = ctx.refs[int(m[1])]
+        if key in ctx.targets:
+            return f"[[{key}][{label}]]"
+        ctx.P.diag.warn(ctx.where, f"ref '{key}': в документе нет этой таблицы или рисунка, ссылка осталась текстом")
+        return f"={label}="
+
+    return re.sub("\x00R(\\d+)\x00", one, text)
 
 
 def expand(text, ctx, stack=()):
@@ -1889,6 +1990,8 @@ def expand(text, ctx, stack=()):
         if fld and fld not in P.anchors.get(name, set()):
             P.diag.err(ctx.where, f"{{{{ref:{arg}}}}}: '{name}' has no '{fld}'")
             return f"`{arg}`"
+        if ctx.org:
+            return org_ref(ctx, name + (f".{anchor_id(fld)}" if fld else ""), fld or name)
         url = ctx.rel(f"gen/{name}.md") + (f"#{anchor_id(fld)}" if fld else "")
         return f"[`{fld or name}`]({url})"
 
@@ -1906,6 +2009,8 @@ def expand(text, ctx, stack=()):
             P.diag.err(ctx.where, f"{{{{figure:{name}}}}}: " + why(name, "diagram"))
             return ""
         title = spec.get("title", name)
+        if ctx.org:
+            return org_block(ctx, name, title, f"[[file:{ctx.rel(f'gen/{name}.svg')}]]\n")
         cap = CAPTIONS[P.lang]["figure"]
         if ctx.numbered:
             ctx.count["figure"] += 1
@@ -1920,6 +2025,8 @@ def expand(text, ctx, stack=()):
             P.diag.err(ctx.where, f"{{{{table:{name}}}}}: " + why(name, "table"))
             return ""
         title = spec.get("title", name)
+        if ctx.org:     # ссылки внутри таблицы раскрываются до перевода в org
+            return org_block(ctx, name, title, md_to_org(spec["_table_md"], ctx, name))
         cap = CAPTIONS[P.lang]["table"]
         if ctx.numbered:
             ctx.count["table"] += 1
@@ -1964,7 +2071,8 @@ def expand(text, ctx, stack=()):
             parts = []
             if spec.get("_has_svg"):
                 title = spec.get("title", arg)
-                parts.append(f"![{title}]({ctx.rel(f'gen/{arg}.svg')})")
+                image = ctx.rel(f"gen/{arg}.svg")
+                parts.append(org_block(ctx, arg, title, f"[[file:{image}]]") if ctx.org else f"![{title}]({image})")
             if "_table_md" in spec:
                 parts.append(expand(table(arg), ctx, stack))
             return "\n\n".join(parts)
@@ -1990,7 +2098,8 @@ def expand(text, ctx, stack=()):
             return res
         if d in DIRECTIVES:
             try:
-                return str(DIRECTIVES[d](arg, ctx, P))
+                res = str(DIRECTIVES[d](arg, ctx, P))
+                return md_to_org(res, ctx) if ctx.org else res
             except Exception as e:
                 P.diag.err(ctx.where, f"directive '{d}' failed: {type(e).__name__}: {e}")
                 return m.group(0)
@@ -2010,7 +2119,22 @@ def expand(text, ctx, stack=()):
             return expand("{{" + "figure:" + rel[:-4] + "}}", ctx, stack)
         return expand("{{" + "include:" + rel + "}}", ctx, stack)
 
-    out = COMBINED.sub(repl, REQ_LINE.sub("", split_embedded(text)[0]))
+    def org_image(m):                            # [[file:gen/NAME.svg]] отдельной строкой
+        name = m["img"]
+        spec = P.REG.get(name)
+        if not spec or not spec.get("_has_svg"):
+            P.diag.err(ctx.where, f"image gen/{name}.svg: " + why(name, "diagram"))
+            return m[0]
+        link = f"[[file:{ctx.rel(f'gen/{name}.svg')}]]"
+        if "#+caption:" in m["head"].lower():
+            org_target(ctx, name)
+            return m["head"] + link
+        return m["head"] + org_block(ctx, name, spec.get("title", name), link)
+
+    text = REQ_LINE.sub("", split_embedded(text)[0])
+    if ctx.org:
+        text = ORG_IMG.sub(org_image, text)
+    out = COMBINED.sub(repl, text)
     if not stack:
         out = out.replace("\x00L\x00", "{{").replace("\x00I\x00", "[include]").replace("\x00S\x00", "[insert]")
     return out
@@ -2093,7 +2217,7 @@ def emit_pages(P, emit):
     idx = "# Specification index\n\n"
     for kd in KINDS:
         group = [(nm, s_) for nm, s_ in sorted(P.REG.items())
-                 if s_["kind"] == kd and not str(s_.get("_file")).endswith(".md")]
+                 if s_["kind"] == kd and not str(s_.get("_file")).endswith((".md", ".org"))]
         if group:
             idx += f"## {kd}\n\n" + "".join(f"- [{s_.get('title', nm)}]({nm}.md) — `{nm}`\n" for nm, s_ in group) + "\n"
     emit("index.md", idx)
@@ -2212,7 +2336,7 @@ def collect_requires(src, diag, search=()):
         seen.add(f.resolve())
         found.append(f)
         ext = f.suffix.lower()
-        if ext == ".md":
+        if ext in (".md", ".org"):
             text = f.read_text(encoding="utf-8")
             for m in REQ_MD.finditer(text):
                 visit(find_file(m.group(1), f.parent, search), str(f))
@@ -2245,8 +2369,8 @@ def build_file(src, out, depfile=None, search=(), gen=None, lang="en", preload=(
     src, out = Path(src), Path(out)
     gen = Path(gen) if gen else out.parent / "gen"
     ext = src.suffix.lower()
-    if ext not in (".md", ".yaml", ".yml") or out.suffix.lower() != ".md":
-        print("❌ expected: file <doc.md|spec.yaml> -o <out.md>", file=sys.stderr)
+    if ext not in (".md", ".org", ".yaml", ".yml") or out.suffix.lower() != (".org" if ext == ".org" else ".md"):
+        print("❌ expected: file <doc.md|spec.yaml> -o <out.md>  or  file <doc.org> -o <out.org>", file=sys.stderr)
         return False
     if src.resolve() == out.resolve():
         print("❌ output would overwrite the source file", file=sys.stderr)
@@ -2272,7 +2396,7 @@ def build_file(src, out, depfile=None, search=(), gen=None, lang="en", preload=(
 
     items = []
     for f in files:
-        if f.suffix.lower() in (".yaml", ".yml", ".md"):
+        if f.suffix.lower() in (".yaml", ".yml", ".md", ".org"):
             P.files[f.name] = P.files.get(f.name, 0) + 1
             load_spec_file(P, f, items)
 
@@ -2285,15 +2409,18 @@ def build_file(src, out, depfile=None, search=(), gen=None, lang="en", preload=(
         emit_pages(P, emit)
         ctx = Ctx(P, str(src), "")
         ctx.incdir, ctx.search = src.parent, search
-        if ext == ".md":
+        ctx.org = ext == ".org"
+        if ext in (".md", ".org"):
             text = src.read_text(encoding="utf-8")
         else:                                   # спецификация: показать всё, что объявлено в ней самой
             own = [s["name"] for s in items if s["_file"] == src.name and s.get("name") in P.REG]
             text = "".join(f"## {P.REG[nm].get('title', nm)}\n\n{{{{auto:{nm}}}}}\n\n" for nm in own)
         expanded = expand(text, ctx)
+        if ctx.org:
+            expanded = org_resolve(expanded, ctx)
 
         # локальные картинки переезжают вместе с документом и тоже считаются входами
-        for m in MD_IMG.finditer(_CODE_SPANS.sub("", expanded)):
+        for m in (ORG_FILE if ctx.org else MD_IMG).finditer(_CODE_SPANS.sub("", expanded)):
             raw = m.group(1).strip()
             rel = urllib.parse.unquote(raw.split()[0].strip("<>").split("#")[0].split("?")[0]) if raw else ""
             if not rel or rel.startswith(("http:", "https:", "data:")) or (out.parent / rel).resolve() in produced \
@@ -2304,7 +2431,12 @@ def build_file(src, out, depfile=None, search=(), gen=None, lang="en", preload=(
                 P.diag.warn(str(src), f"image '{rel}' is outside the document folder, not copied")
             else:
                 smart_copy(src.parent / rel, out.parent / rel, produced)
-        check_images(expanded, str(src), Path("."), src.parent, out.parent, P)
+        if not ctx.org:
+            check_images(expanded, str(src), Path("."), src.parent, out.parent, P)
+        else:
+            for m in ORG_FILE.finditer(expanded):
+                if not (out.parent / m[1]).exists():
+                    P.diag.err(str(src), f"file:{m[1]}: file not found")
 
     P.diag.report()
     if P.diag.errors:
