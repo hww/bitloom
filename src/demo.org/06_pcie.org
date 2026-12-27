@@ -7,7 +7,7 @@
 
 {{auto:pcie_edge}}
 
-## Вертикально
+* Вертикально
 
 {{figure:pcie_edge_vertical}}
 
