@@ -7,6 +7,7 @@
 #   make -k           не останавливаться на проекте с ошибкой
 #   make html         экспортировать .org в HTML (нужен Emacs)
 #   make check        собрать всё и найти битые ссылки
+#   make pdf          главы проекта одним файлом out/<проект>/<проект>.pdf (pandoc и Chromium)
 #   make headers      C-заголовки: src/<проект>/spec/X.yaml -> out/<проект>/include/X.h
 #   make clean
 # Пути с пробелами не поддерживаются (ограничение make).
@@ -25,13 +26,13 @@ PLUGINS   = $(sort $(abspath $(wildcard $(TOOL)plugins/[!_]*.py plugins/[!_]*.py
 
 ifndef PROJECT
 # ---------- верхний уровень: по очереди вызывает себя для каждого проекта ----------
-.PHONY: all clean check html headers $(PROJECTS)
+.PHONY: all clean check html headers pdf $(PROJECTS)
 all: $(PROJECTS)
 $(PROJECTS):
 	+@$(MAKE) --no-print-directory -f $(SELF) PROJECT=$@
 clean:
 	+@for p in $(PROJECTS); do $(MAKE) --no-print-directory -f $(SELF) PROJECT=$$p clean; done
-html headers:
+html headers pdf:
 	+@for p in $(PROJECTS); do $(MAKE) --no-print-directory -f $(SELF) PROJECT=$$p $@ || exit 1; done
 check: all
 	$(PYTHON) $(TOOL)check_links.py out $(wildcard README.md)
@@ -57,13 +58,17 @@ HTML     := $(ORG_OUT:.org=.html)
 COPIES   := $(patsubst $(DOC_DIR)/%,$(OUT)/%,$(IMAGES))
 DEPDIR   := $(OUT)/.deps
 HEADERS_DIR ?= $(OUT)/include
+PDF      := $(OUT)/$(PROJECT).pdf
+# порядок глав: по именам; свой порядок — PDF_DOCS="intro.md hw/regs.md"
+PDF_SORT := $(if $(PDF_DOCS),,--sort)
+PDF_DOCS ?= $(patsubst $(DOC_DIR)/%,%,$(DOCS))
 SPECS    := $(wildcard $(DOC_DIR)/spec/*.yaml)
 HEADERS  := $(patsubst $(DOC_DIR)/spec/%.yaml,$(HEADERS_DIR)/%.h,$(SPECS))
 FLAGS     = $(addprefix -I ,$(INCLUDES)) $(addprefix --require ,$(PRELUDE)) --gen $(GEN) --lang $(DOCLANG)
 STAMP    := $(DEPDIR)/flags
 MARK     := $(OUT)/.bitloom-out
 
-.PHONY: all clean html headers FORCE
+.PHONY: all clean html headers pdf FORCE
 all: $(TARGETS) $(ORG_OUT) $(COPIES)
 html: $(HTML) $(COPIES)
 
@@ -81,6 +86,12 @@ headers: $(HEADERS)
 
 $(HEADERS): $(HEADERS_DIR)/%.h: $(DOC_DIR)/spec/%.yaml $(STAMP)
 	@$(PYTHON) $(TOOL)export/c_header.py $< -o $@ $(addprefix --require ,$(PRELUDE)) --deps $(DEPDIR)/$*.h.d
+
+pdf: $(if $(strip $(PDF_DOCS)),$(PDF))
+	@:
+
+$(PDF): $(TARGETS) $(COPIES) $(TOOL)export/pdf.py
+	@$(PYTHON) $(TOOL)export/pdf.py --out $(OUT) --src $(DOC_DIR) -o $@ $(if $(PDF_TITLE),--title "$(PDF_TITLE)") $(PDF_SORT) $(PDF_DOCS)
 
 # images/ копируется целиком: на часть картинок ссылаются из HTML
 $(COPIES): $(OUT)/%: $(DOC_DIR)/% $(STAMP)

@@ -2,6 +2,7 @@
 """Тесты bitloom.  run.py — сравнить с эталоном;  run.py --update — принять текущий результат за эталон."""
 import difflib
 import filecmp
+import importlib.util
 import os
 import re
 import shutil
@@ -59,7 +60,7 @@ def compile_headers(work):
 def results(root):
     """Результаты сборки без служебных файлов (и без HTML: он зависит от версии Emacs)."""
     return {p.relative_to(root).as_posix(): p for p in sorted(root.rglob("*"))
-            if p.is_file() and p.suffix != ".html" and not any(s.startswith(".") for s in p.relative_to(root).parts)}
+            if p.is_file() and p.suffix not in (".html", ".pdf") and not any(s.startswith(".") for s in p.relative_to(root).parts)}
 
 
 def compare(out):
@@ -99,6 +100,12 @@ def main():
             failed.append(f"headers:\n{log[-800:]}")
         else:
             failed += compile_headers(work)
+        if (os.environ.get("PANDOC") or shutil.which("pandoc")) and importlib.util.find_spec("playwright"):
+            code, log = make(work, "pdf")
+            if code or "⚠️ ссылка" in log:
+                failed.append(f"pdf:\n{log[-800:]}")
+        else:
+            print("pandoc или playwright не найдены: PDF не проверялся")
         if shutil.which("emacs"):
             code, log = make(work, "html")
             if code:
@@ -124,7 +131,8 @@ def main():
             if not code or message not in log:
                 failed.append(f"ошибка «{title}»: ожидалось «{message}», получено:\n{log[-600:]}")
 
-    print("\n\n".join(failed) if failed else f"OK: сборка, повторная сборка, ссылки, {len(ERRORS)} ошибок")
+    ok = f"OK: все проверки пройдены (испорченные описания отвергнуты: {len(ERRORS)} из {len(ERRORS)})"
+    print("\n\n".join(failed) if failed else ok)
     sys.exit(1 if failed else 0)
 
 
