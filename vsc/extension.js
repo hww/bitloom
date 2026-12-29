@@ -446,6 +446,12 @@ addEventListener("scroll", () => {
 });
 `;
 
+// рисунок, подпись и примечание — один центрированный блок
+function figures(html) {
+  const re = /<p[^>]*>(?:(?!<\/p>)[\s\S])*?<img\b[^>]*>\s*<\/p>\s*<p[^>]*><em[^>]*>(?:Figure|Рис\.) (?:(?!<\/p>)[\s\S])*<\/em><\/p>(?:\s*<p[^>]*><sub[^>]*>(?:(?!<\/p>)[\s\S])*<\/sub><\/p>)?/g;
+  return html.replace(re, (block) => `<div class="fig">${block}</div>`);
+}
+
 // Показывает СОБРАННЫЙ документ из out/: там уже есть нумерация, ссылки и include
 async function render() {
   if (!shown) return;
@@ -459,7 +465,7 @@ async function render() {
       "bitloomPreview",
       "Bitloom Preview",
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-      { enableScripts: true, localResourceRoots: [vscode.Uri.file(loc.root)] }
+      { enableScripts: true, localResourceRoots: [vscode.Uri.file(loc.root), vscode.Uri.file(__dirname)] }
     );
     previewPanel.onDidDispose(() => { previewPanel = null; });
     previewPanel.webview.onDidReceiveMessage(({ line, open }) => {
@@ -483,7 +489,7 @@ async function render() {
   const nonce = require("crypto").randomBytes(16).toString("hex");
 
   // относительные пути картинок -> адреса webview; ?v= сбрасывает кэш после пересборки
-  const body = alerts(rendered).replace(/(<img\b[^>]*?\ssrc=")([^"]+)(")/g, (all, head, src, tail) => {
+  const body = figures(alerts(rendered)).replace(/(<img\b[^>]*?\ssrc=")([^"]+)(")/g, (all, head, src, tail) => {
     if (/^(https?:|data:|vscode-)/.test(src)) return all;
     const file = path.resolve(path.dirname(target), decodeURIComponent(src.split(/[?#]/)[0]));
     if (!fs.existsSync(file)) return all;
@@ -499,15 +505,15 @@ async function render() {
     && fs.statSync(current.source.fsPath).mtimeMs > fs.statSync(target).mtimeMs;
   const warning = stale
     ? '\x3cblockquote class="markdown-alert markdown-alert-caution">Показана прошлая сборка: исходник новее. Ошибки смотрите на панели Problems.\x3c/blockquote>' : "";
-  const css = fs.readFileSync(path.join(__dirname, "preview.css"), "utf8");
+  const cssUri = webview.asWebviewUri(vscode.Uri.file(path.join(__dirname, "preview.css")));
 
   previewPanel.title = `Preview: ${path.basename(target)}`;
   webview.html = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
-<style>${css}</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; font-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+<link rel="stylesheet" href="${cssUri}">
 </head>
 <body class="bx-${theme()}" data-line="${line}" data-lines="${text.split("\n").length}" data-anchor="${anchor.replace(/[&"<>]/g, "")}">
 <div class="markdown-body">${warning}${nav ? `<p>${nav}</p>` : ""}${body}</div>

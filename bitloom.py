@@ -53,6 +53,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import yaml
+from xml.etree import ElementTree
 
 VERSION = "1.6"
 ROOT = Path(__file__).resolve().parent
@@ -330,14 +331,68 @@ class Svg:
         return "\n".join(self.p)
 
 
+def svg_bounds(inner):
+    """Границы нарисованного (x0, y0, x1, y1): по ним обрезаются поля, чтобы рисунок вставал ровно."""
+    xs, ys = [], []
+
+    def walk(node, dx, dy):
+        tag, get = node.tag.rsplit("}", 1)[-1], lambda k, d=0.0: float(node.get(k, d))
+        move = re.match(r"translate\(\s*([-\d.]+)[ ,]+([-\d.]+)", node.get("transform", ""))
+        if move:
+            dx, dy = dx + float(move[1]), dy + float(move[2])
+        pts = []
+        if tag == "rect":
+            pts = [(get("x"), get("y")), (get("x") + get("width"), get("y") + get("height"))]
+        elif tag == "line":
+            pts = [(get("x1"), get("y1")), (get("x2"), get("y2"))]
+        elif tag == "circle":
+            r = get("r")
+            pts = [(get("cx") - r, get("cy") - r), (get("cx") + r, get("cy") + r)]
+        elif tag == "polygon":
+            pts = [tuple(map(float, p.split(","))) for p in node.get("points", "").split()]
+        elif tag == "path":
+            x = y = 0.0
+            for cmd, args in re.findall(r"([A-Za-z])([^A-Za-z]*)", node.get("d", "")):
+                v = [float(a) for a in re.findall(r"-?\d+(?:\.\d+)?", args)]
+                if cmd in "hH":
+                    x = v[-1] + (x if cmd == "h" else 0)
+                    pts.append((x, y))
+                elif cmd in "vV":
+                    y = v[-1] + (y if cmd == "v" else 0)
+                    pts.append((x, y))
+                else:
+                    for px, py in zip(v[::2], v[1::2]):
+                        pts.append((px + (x if cmd.islower() else 0), py + (y if cmd.islower() else 0)))
+                    if pts and v:
+                        x, y = pts[-1]
+        elif tag == "text":
+            size, x, y = get("font-size", 12), get("x"), get("y")
+            w = tw(node.text or "", size, mono=node.get("class") == "m", bold=bool(node.get("font-weight")))
+            left = {"middle": -w / 2, "end": -w}.get(node.get("text-anchor"), 0)
+            turn = re.match(r"rotate\(\s*([-\d.]+)", node.get("transform", ""))
+            a = math.radians(float(turn[1])) if turn else 0.0
+            for px, py in ((left, -size), (left + w, -size), (left, size * 0.3), (left + w, size * 0.3)):
+                pts.append((x + px * math.cos(a) - py * math.sin(a), y + px * math.sin(a) + py * math.cos(a)))
+        xs.extend(px + dx for px, _ in pts)
+        ys.extend(py + dy for _, py in pts)
+        for child in node:
+            walk(child, dx, dy)
+
+    walk(ElementTree.fromstring(f"<g>{inner}</g>"), 0.0, 0.0)
+    return (min(xs), min(ys), max(xs), max(ys)) if xs else None
+
+
 def svg_doc(W, H, title, subtitle, inner):
-    W = max(W, tw(title, 22, bold=True) + 64, tw(subtitle or "", 14) + 64)
-    head = (f'<text x="32" y="38" font-size="22" font-weight="700" fill="{INK}">{esc(title)}</text>\n'
-            f'<text x="32" y="62" font-size="14" fill="{GRAY_TXT}">{esc(subtitle or "")}</text>\n')
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{n(W)}" height="{n(H)}" viewBox="0 0 {n(W)} {n(H)}">\n'
+    """Название в рисунок не входит: его даёт подпись в документе. subtitle оставлен ради плагинов."""
+    pad = 6
+    box = svg_bounds(inner) or (pad, pad, W - pad, H - pad)
+    x, y = math.floor(box[0] - pad), math.floor(box[1] - pad)
+    W, H = math.ceil(box[2] + pad) - x, math.ceil(box[3] + pad) - y
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="{x} {y} {W} {H}">\n'
+            f'<title>{esc(title)}</title>\n'
             f'{SVG_DEFS}\n<style>text{{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}}'
             f'.m{{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace}}</style>\n'
-            f'<rect width="{n(W)}" height="{n(H)}" fill="#FFFFFF"/>\n{head}{inner}\n</svg>\n')
+            f'<rect x="{x}" y="{y}" width="{W}" height="{H}" fill="#FFFFFF"/>\n{inner}\n</svg>\n')
 
 
 # =============================================================================
@@ -529,10 +584,23 @@ def fields_table_md(fields, W):
 
 
 def notes_md(spec):
-    notes = as_list(spec.get("notes"))
+    """Оставлено для плагинов: примечания теперь ставит под объектом само ядро (note_md)."""
+    return ""
+
+
+NOTE_WORDS = {"en": ("Note", "Notes"), "ru": ("Примечание", "Примечания")}
+
+
+def note_md(spec, lang, org=False):
+    """Мелкий текст под рисунком или таблицей из ключа notes."""
+    notes = [str(x) for x in as_list(spec.get("notes"))]
     if not notes:
         return ""
-    return "\n**Notes:**\n\n" + "".join(f"- {x}\n" for x in notes)
+    one, many = NOTE_WORDS[lang]
+    lines = [f"{one}. {notes[0]}"] if len(notes) == 1 else [f"{many}:"] + [f"{i}) {x}" for i, x in enumerate(notes, 1)]
+    if org:
+        return "\n\n".join(lines)
+    return "<sub>" + "<br>".join(lines) + "</sub>"
 
 
 # ---------- рисование одной «полосы» битов ----------
@@ -2003,21 +2071,24 @@ def expand(text, ctx, stack=()):
                     + f" (loaded specs: {', '.join(sorted(P.files)) or 'none'})")
         return f"'{name}' ({spec['kind']}) has no {view}; its views: {', '.join(views_of(spec))}"
 
-    def figure(name):
+    def figure(name, noted=True):
         spec = P.REG.get(name)
         if not spec or not spec.get("_has_svg"):
             P.diag.err(ctx.where, f"{{{{figure:{name}}}}}: " + why(name, "diagram"))
             return ""
         title = spec.get("title", name)
         if ctx.org:
-            return org_block(ctx, name, title, f"[[file:{ctx.rel(f'gen/{name}.svg')}]]\n")
+            body = org_block(ctx, name, title, f"[[file:{ctx.rel(f'gen/{name}.svg')}]]\n")
+            note = note_md(spec, P.lang, org=True) if noted else ""
+            return body + (f"#+begin_center\n{md_to_org(note, ctx)}\n#+end_center\n" if note else "")
         cap = CAPTIONS[P.lang]["figure"]
         if ctx.numbered:
             ctx.count["figure"] += 1
             c = f"*{cap} {ctx.count['figure']} — {title}*"
         else:
             c = f"*{title}*"
-        return f"![{title}]({ctx.rel(f'gen/{name}.svg')})\n\n{c}\n"
+        note = note_md(spec, P.lang) if noted else ""
+        return f"![{title}]({ctx.rel(f'gen/{name}.svg')})\n\n{c}\n" + (f"\n{expand(note, ctx, stack or ('note',))}\n" if note else "")
 
     def table(name):
         spec = P.REG.get(name)
@@ -2026,14 +2097,17 @@ def expand(text, ctx, stack=()):
             return ""
         title = spec.get("title", name)
         if ctx.org:     # ссылки внутри таблицы раскрываются до перевода в org
-            return org_block(ctx, name, title, md_to_org(spec["_table_md"], ctx, name))
+            note = note_md(spec, P.lang, org=True)
+            body = org_block(ctx, name, title, md_to_org(spec["_table_md"], ctx, name))
+            return body.rstrip("\n") + (f"\n\n{md_to_org(note, ctx)}\n" if note else "\n")
         cap = CAPTIONS[P.lang]["table"]
         if ctx.numbered:
             ctx.count["table"] += 1
             c = f"**{cap} {ctx.count['table']} — {title}**"
         else:
             c = f"**{title}**"
-        return f"{c}\n\n{spec['_table_md']}"
+        note = note_md(spec, P.lang)
+        return f"{c}\n\n{spec['_table_md']}" + (f"\n{note}\n" if note else "")
 
     def repl(m):
         if m.group("lpath"):
@@ -2053,7 +2127,8 @@ def expand(text, ctx, stack=()):
             ctx.count["figure"] += 1 if ctx.numbered else 0
             cap = CAPTIONS[P.lang]["figure"]
             c = f"*{cap} {ctx.count['figure']} — {title}*" if ctx.numbered else f"*{title}*"
-            return f"{tag}\n\n{c}"
+            note = note_md(spec, P.lang)
+            return f"{tag}\n\n{c}" + (f"\n\n{expand(note, ctx, stack or ('note',))}" if note else "")
         d, arg = m.group("d"), m.group("arg").strip()
         if d == "require":      # уже обработана до загрузки спецификаций
             return ""
@@ -2070,9 +2145,7 @@ def expand(text, ctx, stack=()):
                 return ""
             parts = []
             if spec.get("_has_svg"):
-                title = spec.get("title", arg)
-                image = ctx.rel(f"gen/{arg}.svg")
-                parts.append(org_block(ctx, arg, title, f"[[file:{image}]]") if ctx.org else f"![{title}]({image})")
+                parts.append(figure(arg, noted="_table_md" not in spec).rstrip("\n"))
             if "_table_md" in spec:
                 parts.append(expand(table(arg), ctx, stack))
             return "\n\n".join(parts)
@@ -2207,7 +2280,8 @@ def emit_pages(P, emit):
         gctx.where = f"gen/{nm}.md"
         title = s_.get("title", nm)
         body = s_["_table_md"] if "_table_md" in s_ else f"![{title}]({nm}.svg)\n"
-        page = expand(f"**{title}**\n\n{body}", gctx)
+        note = note_md(s_, P.lang)
+        page = expand(f"**{title}**\n\n{body}" + (f"\n{note}\n" if note else ""), gctx)
         # {{ref:NAME.X}} ведёт на NAME.md#X: там, где таблица не дала якорей (timing, fsm), добавляем их
         names = (KINDS[s_["kind"]].get("anchors") or (lambda _: ()))(s_)
         lost = sorted({anchor_id(n) for n in names} - set(re.findall(r'<a id="([^"]+)"', page)))

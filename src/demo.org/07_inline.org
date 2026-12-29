@@ -1,6 +1,5 @@
 
-#+TITLE: 7. Inline definition
-#+LANGUAGE: ru
+* Inline definition
  
 Small, single-use structures do not need a separate specification file. You can declare a =bitloom= YAML block directly inside your org document: it stays hidden in the rendered output, while its diagram and table are inserted below via =\{{auto:ctrl}}=:
  

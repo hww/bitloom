@@ -21,7 +21,30 @@ th,td{border-bottom:1px solid #e4e1d8;padding:6px 16px 6px 0;text-align:left;ver
 .org-right{text-align:right}
 img,object{max-width:100%;height:auto}
 .figure p{margin:.4em 0}
+.figure{text-align:center}.org-center{text-align:center;font-size:.85em;color:#5f5c54}
 </style>")
+
+;; формулы
+(defun bitloom--pandoc-mathml (latex)
+  (let ((pandoc (or (executable-find "pandoc") "/usr/bin/pandoc")))
+    (if (file-executable-p pandoc)
+        (with-temp-buffer
+          (insert latex)
+          (if (zerop (call-process-region (point-min) (point-max)
+                                          pandoc t t nil
+                                          "-f" "latex" "-t" "html" "--mathml"))
+              (replace-regexp-in-string "</?p>" "" (string-trim (buffer-string)))
+            (org-html-encode-plain-text latex)))
+      (org-html-encode-plain-text latex))))
+
+(defun org-html-latex-fragment (latex-fragment _contents _info)
+  (bitloom--pandoc-mathml (org-element-property :value latex-fragment)))
+
+(defun org-html-latex-environment (latex-environment _contents _info)
+  (bitloom--pandoc-mathml (org-element-property :value latex-environment)))
+
+
+
 
 ;; по умолчанию org пишет «Рис. 1.: …»
 (dolist (pair '(("Figure %d:" . "Рис. %d:") ("Table %d:" . "Таблица %d:")))

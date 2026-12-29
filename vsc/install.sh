@@ -12,5 +12,5 @@ done
 
 dest="$HOME/.vscode-server/extensions/local.bitloom-$version"
 mkdir -p "$dest"
-cp package.json extension.js preview.css README.md "$dest/"
+cp package.json extension.js preview.css katex.min.css README.md "$dest/"
 echo "Установлено в $dest"

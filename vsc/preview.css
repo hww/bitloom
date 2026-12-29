@@ -1,3 +1,5 @@
+@import url("katex.min.css");
+
 /* Одна тема на две расцветки: различаются только переменные */
 body {
   --bg: #faf9f5; --fg: #1f1e1b; --muted: #6b685f; --line: #e4e1d8; --line2: #c9c5ba;
@@ -51,3 +53,10 @@ body blockquote.markdown-alert { border-left-color: var(--alert);
 .markdown-alert-important { --alert: #8a5cc2; }
 .markdown-alert-warning { --alert: #b07a10; }
 .markdown-alert-caution { --alert: #c4453a; }
+/* подписи и примечания объектов */
+.fig { text-align: center; margin: 1.2em 0; }
+.fig p { margin: 0.3em 0; }
+.fig img { margin: 0 auto; }
+.fig em { font-style: normal; }
+sub { font-size: 0.85em; line-height: 1.45; vertical-align: baseline; color: var(--muted); }
+table { display: table; width: 100%; }

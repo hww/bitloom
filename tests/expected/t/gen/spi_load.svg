@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="480" height="606" viewBox="0 0 480 606">
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="508" viewBox="10 84 460 508">
+<title>Загрузка блока</title>
 <defs>
 <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
 <rect width="6" height="6" fill="#FFFFFF"/><line x1="0" y1="0" x2="0" y2="6" stroke="#B0B0B0" stroke-width="2"/></pattern>
@@ -8,9 +9,7 @@
 <path d="M0 0L10 5L0 10z" fill="#000000"/></marker>
 </defs>
 <style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace}</style>
-<rect width="480" height="606" fill="#FFFFFF"/>
-<text x="32" y="38" font-size="22" font-weight="700" fill="#000000">Загрузка блока</text>
-<text x="32" y="62" font-size="14" fill="#555555"></text>
+<rect x="10" y="84" width="460" height="508" fill="#FFFFFF"/>
 <line x1="140" y1="124" x2="140" y2="586" stroke="#555555" stroke-width="1" stroke-dasharray="3 4"/>
 <rect x="109.2" y="90" width="61.7" height="34" fill="#F2F2F2" stroke="#000000" stroke-width="1.5"/>
 <text x="140" y="112" font-size="14" text-anchor="middle" fill="#000000" font-weight="700">CPU</text>

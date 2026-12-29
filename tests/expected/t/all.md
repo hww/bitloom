@@ -12,6 +12,8 @@
 
 ![Instruction formats](gen/t_encoding.svg)
 
+*Рис. 1 — Instruction formats*
+
 **Таблица 2 — Instruction formats**
 
 | Format | Selector | Description |
@@ -37,7 +39,11 @@
 
 ![Write cycle](gen/t_timing.svg)
 
+*Рис. 2 — Write cycle*
+
 ![Controller FSM](gen/t_fsm.svg)
+
+*Рис. 3 — Controller FSM*
 
 **Таблица 3 — Controller FSM**
 
@@ -56,6 +62,8 @@
 
 
 ![J1 — разъём (вид сверху)](gen/t_connector.svg)
+
+*Рис. 4 — J1 — разъём (вид сверху)*
 
 **Таблица 4 — J1 — разъём (вид сверху)**
 
@@ -95,6 +103,8 @@
 
 ![Флаги ответа](gen/spi_flags.svg)
 
+*Рис. 5 — Флаги ответа*
+
 **Таблица 6 — Флаги ответа**
 
 | Field | Bits | Width | Description |
@@ -105,6 +115,8 @@
 
 
 ![SPI: команда](gen/spi_cmd.svg)
+
+*Рис. 6 — SPI: команда*
 
 **Таблица 7 — SPI: команда**
 
@@ -119,6 +131,8 @@
 
 ![SPI: ответ](gen/spi_status.svg)
 
+*Рис. 7 — SPI: ответ*
+
 **Таблица 8 — SPI: ответ**
 
 | Offset | Field | Size | Value | Description |
@@ -129,6 +143,8 @@
 
 
 ![Загрузка блока](gen/spi_load.svg)
+
+*Рис. 8 — Загрузка блока*
 
 **Таблица 9 — Загрузка блока**
 
@@ -153,6 +169,8 @@
 
 ![UART_CTRL · 16 бит](gen/uart_ctrl.svg)
 
+*Рис. 9 — UART_CTRL · 16 бит*
+
 **Таблица 11 — UART_CTRL · 16 бит**
 
 | Field | Bits | Width | Access | Reset | Description |
@@ -166,6 +184,8 @@
 
 
 ![UART_CTRL при старте (EN=1, MODE=8N1)](gen/uart_ctrl_boot.svg)
+
+*Рис. 10 — UART_CTRL при старте (EN=1, MODE=8N1)*
 
 **Таблица 12 — UART_CTRL при старте (EN=1, MODE=8N1)**
 
@@ -181,6 +201,8 @@
 
 ![TIMER · 64 бита](gen/timer64.svg)
 
+*Рис. 11 — TIMER · 64 бита*
+
 **Таблица 13 — TIMER · 64 бита**
 
 | Field | Bits | Width | Access | Description |
@@ -190,6 +212,8 @@
 
 
 ![Регистры UART](gen/uart.svg)
+
+*Рис. 12 — Регистры UART*
 
 **Таблица 14 — Регистры UART**
 
@@ -230,6 +254,8 @@
 
 ![Карта памяти SoC](gen/soc_map.svg)
 
+*Рис. 13 — Карта памяти SoC*
+
 **Таблица 15 — Карта памяти SoC**
 
 | Range | Name | Size | Access | Purpose |
@@ -242,6 +268,8 @@
 
 
 ![Выводы UART-блока](gen/uart_pins.svg)
+
+*Рис. 14 — Выводы UART-блока*
 
 **Таблица 16 — Выводы UART-блока**
 
@@ -261,7 +289,7 @@
 
 ![рисунок](gen/uart.svg)
 
-*Рис. 1 — Регистры UART*
+*Рис. 15 — Регистры UART*
 
 Буквально: `{{auto:x}}`
 

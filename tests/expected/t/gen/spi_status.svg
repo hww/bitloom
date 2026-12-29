@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="668" height="226" viewBox="0 0 668 226">
+<svg xmlns="http://www.w3.org/2000/svg" width="568" height="123" viewBox="60 85 568 123">
+<title>SPI: ответ</title>
 <defs>
 <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
 <rect width="6" height="6" fill="#FFFFFF"/><line x1="0" y1="0" x2="0" y2="6" stroke="#B0B0B0" stroke-width="2"/></pattern>
@@ -8,9 +9,7 @@
 <path d="M0 0L10 5L0 10z" fill="#000000"/></marker>
 </defs>
 <style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace}</style>
-<rect width="668" height="226" fill="#FFFFFF"/>
-<text x="32" y="38" font-size="22" font-weight="700" fill="#000000">SPI: ответ</text>
-<text x="32" y="62" font-size="14" fill="#555555">16 bits per row · MSB first</text>
+<rect x="60" y="85" width="568" height="123" fill="#FFFFFF"/>
 <text x="238" y="102" font-size="11" text-anchor="middle" fill="#555555" class="m">+0</text>
 <text x="494" y="102" font-size="11" text-anchor="middle" fill="#555555" class="m">+1</text>
 <text x="96" y="102" font-size="11" text-anchor="end" fill="#555555">offset</text>
