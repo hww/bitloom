@@ -1352,7 +1352,6 @@ def _clip(cx, cy, hw, hh, tx, ty):
     t = min(sx, sy)
     return cx + dx * t, cy + dy * t
 
-
 def d_fsm(spec, P):
     if "_states" not in spec:
         return None
@@ -1368,7 +1367,7 @@ def d_fsm(spec, P):
     def label_of(t):
         return " ".join(x for x in (str(t.when) if t.when else "", f"/ {t.do}" if t.do else "") if x)
 
-    maxlab = max([tw(label_of(t), 11) for t in trans] + [0])
+    maxlab = max((tw(label_of(t), 11) for t in trans), default=0)
     pos = {}
     if N == 1:
         pos[states[0].name] = (0, 0)
@@ -1376,17 +1375,22 @@ def d_fsm(spec, P):
         gap = maxw + maxlab + 90
         pos[states[0].name], pos[states[1].name] = (-gap / 2, 0), (gap / 2, 0)
     else:
-        R = max(190, N * (maxw + 0.55 * maxlab + 70) / (2 * math.pi))
+        R = max(210, N * (maxw + 0.55 * maxlab + 75) / (2 * math.pi))
         init_i = [s.name for s in states].index(init)
         for i in range(N):
             a = math.pi + 2 * math.pi * ((i - init_i) % N) / N
             pos[states[i].name] = (R * math.cos(a), 0.85 * R * math.sin(a))
     svg = Svg()
     bb = [1e9, 1e9, -1e9, -1e9]
+    occupied = []  # список занятых прямоугольников (x0, y0, x1, y1)
 
     def grow(x, y, w=0, h=0):
         bb[0], bb[1] = min(bb[0], x - w), min(bb[1], y - h)
         bb[2], bb[3] = max(bb[2], x + w), max(bb[3], y + h)
+
+    def hits(box):
+        x0, y0, x1, y1 = box
+        return any(not (x1 < bx0 or x0 > bx1 or y1 < by0 or y0 > by1) for bx0, by0, bx1, by1 in occupied)
 
     def outward(name):
         x, y = pos[name]
@@ -1404,13 +1408,42 @@ def d_fsm(spec, P):
         else:
             svg.text(cx, cy + 5, s.name, 14, bold=True)
         grow(cx, cy, hw, hh)
+        occupied.append((cx - hw - 6, cy - hh - 6, cx + hw + 6, cy + hh + 6))
 
-    def put_lines(x, y, lines, anchor="middle", up=True):
+    def put_lines(x, y, lines, anchor="middle", up=True, nx=0.0, ny=-1.0):
+        if not lines:
+            return
+        max_w = max(tw(l, 11) for l in lines)
+        total_h = len(lines) * 14
+
+        def make_box(px, py):
+            x0 = px if anchor == "start" else (px - max_w if anchor == "end" else px - max_w / 2)
+            y0 = (py - total_h + 4) if up else (py - 10)
+            return (x0 - 4, y0 - 3, x0 + max_w + 4, y0 + total_h + 3)
+
+        bx, by = x, y
+        box = make_box(bx, by)
+        if hits(box):
+            # Перебираем смещения вдоль нормали и по вертикали, пока не найдём свободное место
+            candidates = []
+            for step in range(1, 10):
+                d = step * 18
+                candidates.append((x + nx * d, y + ny * d))
+                candidates.append((x - nx * d, y - ny * d))
+                candidates.append((x, y - d))
+                candidates.append((x, y + d))
+            for cx_, cy_ in candidates:
+                cbox = make_box(cx_, cy_)
+                if not hits(cbox):
+                    bx, by, box = cx_, cy_, cbox
+                    break
+
+        occupied.append(box)
         for i, l in enumerate(lines):
-            yy = y - (len(lines) - 1 - i) * 14 if up else y + i * 14
-            svg.text(x, yy, l, 11, anchor, halo=True)
+            yy = by - (len(lines) - 1 - i) * 14 if up else by + i * 14
+            svg.text(bx, yy, l, 11, anchor, halo=True)
             tw_ = tw(l, 11)
-            grow(x + (tw_ / 2 if anchor == "start" else -tw_ / 2 if anchor == "end" else 0), yy, tw_ / 2, 8)
+            grow(bx + (tw_ / 2 if anchor == "start" else -tw_ / 2 if anchor == "end" else 0), yy, tw_ / 2, 8)
 
     groups = {}
     for t in trans:
@@ -1431,11 +1464,11 @@ def d_fsm(spec, P):
             bxy = _clip(ax, ay, hw, hh, ax + ca * 100, ay + sa * 100)
             lx, ly = bxy[0] + ca * 58, bxy[1] + sa * 58
             if ca > 0.4:
-                put_lines(lx + 4, ly + 4, lines, "start", up=sa < 0.4)
+                put_lines(lx + 4, ly + 4, lines, "start", up=sa < 0.4, nx=ca, ny=sa)
             elif ca < -0.4:
-                put_lines(lx - 4, ly + 4, lines, "end", up=sa < 0.4)
+                put_lines(lx - 4, ly + 4, lines, "end", up=sa < 0.4, nx=ca, ny=sa)
             else:
-                put_lines(lx, ly if sa < 0 else ly + 10, lines, "middle", up=sa < 0)
+                put_lines(lx, ly if sa < 0 else ly + 10, lines, "middle", up=sa < 0, nx=ca, ny=sa)
             grow(lx, ly, 10, 10)
             continue
         mx, my = (ax + bx) / 2, (ay + by) / 2
@@ -1443,7 +1476,7 @@ def d_fsm(spec, P):
         L = math.hypot(dx, dy) or 1
         px, py = -dy / L, dx / L
         curved = (b, a) in groups
-        cv = 42 if curved else 0
+        cv = 48 if curved else 0
         cx_, cy_ = mx + px * cv, my + py * cv
         s0 = _clip(ax, ay, size[a][0] + 2, size[a][1] + 2, cx_, cy_)
         e0 = _clip(bx, by, size[b][0] + 3, size[b][1] + 3, cx_, cy_)
@@ -1452,9 +1485,9 @@ def d_fsm(spec, P):
         ox, oy = px * 13, py * 13
         if not curved and oy > 0:
             ox, oy = -ox, -oy
-        put_lines(lx + ox, ly + oy, lines)
+        put_lines(lx + ox, ly + oy, lines, nx=px, ny=py)
         grow(cx_, cy_)
-    # начальный маркер: наружу от центра; если у состояния есть петля — со смещением
+
     ix, iy = pos[init]
     th = outward(init) if N > 1 else math.pi
     if init in loops:
